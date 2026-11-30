@@ -76,19 +76,19 @@ def test_head_on_collision():
     return results
 
 
-def test_same_direction_blocking():
-    """Test: Two agents starting at same position, moving same direction."""
-    print("\n=== Test: Same direction, same start position ===")
+def test_same_destination_strategy_behavior():
+    """Shared destinations are safe, with strategy-specific arbitration."""
+    print("\n=== Test: Shared destination strategy behavior ===")
     grid_width = 5
     grid_height = 5
     agents = [
         make_agent("a1", Position(x=0, y=0), Position(x=4, y=0)),
-        make_agent("a2", Position(x=0, y=0), Position(x=4, y=0)),
+        make_agent("a2", Position(x=2, y=0), Position(x=0, y=0)),
     ]
     state = SimulationState(grid_width=grid_width, grid_height=grid_height, agents=agents, obstacles=[])
     actions = [
         Action(agent_id="a1", action_type=ActionType.MOVE_RIGHT),
-        Action(agent_id="a2", action_type=ActionType.MOVE_RIGHT),
+        Action(agent_id="a2", action_type=ActionType.MOVE_LEFT),
     ]
     res_table = ReservationTable(grid_width=grid_width, grid_height=grid_height, max_time=100)
 
@@ -101,17 +101,22 @@ def test_same_direction_blocking():
         }
         print(f"  {strategy.value:8s}: a1={results[strategy.value]['a1_status']}, a2={results[strategy.value]['a2_status']}")
 
-    # All strategies should block since both want to move into same cell
-    # FULL: reservation table prevents double-booking
-    # PRIORITY: vertex conflict detected
-    # RESERVATION: reservation table prevents double-booking
-    # DEADLOCK: conflicts detected
-    for sname, r in results.items():
-        assert r["a1_status"] in ["waiting", "idle"], f"{sname}: a1 should be blocked!"
-        assert r["a2_status"] in ["waiting", "idle"], f"{sname}: a2 should be blocked!"
-    print("  All strategies block both agents ✓")
+    # FULL and DEADLOCK treat the shared-destination dependency as a
+    # deadlock and keep both agents waiting. PRIORITY and RESERVATION use
+    # deterministic arbitration, allowing exactly one agent to move.
+    assert results["full"]["a1_status"] in ["waiting", "idle"]
+    assert results["full"]["a2_status"] in ["waiting", "idle"]
+    assert results["deadlock"]["a1_status"] in ["waiting", "idle"]
+    assert results["deadlock"]["a2_status"] in ["waiting", "idle"]
 
-    return results
+    for strategy in ["priority", "reservation"]:
+        moved = sum(
+            results[strategy][key] == "moving" for key in ["a1_status", "a2_status"]
+        )
+        assert moved == 1, f"{strategy}: expected exactly one deterministic winner"
+
+    print("  All strategies preserve safety with documented arbitration ✓")
+
 
 
 def test_no_unsafe_collisions():

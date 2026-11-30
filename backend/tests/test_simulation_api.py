@@ -81,7 +81,7 @@ def test_reset_restores_initial_state(client):
 def test_max_step_termination_is_explicit(client):
     client.post("/api/scenario/load/simple_warehouse", json={"max_steps": 1})
     data = client.post("/api/simulate/run").json()
-    assert data["status"] == "completed"
+    assert data["status"] == "max_steps_reached"
     assert data["current_step"] == 1
     assert data["metrics"]["simulation_termination_reason"] == "max_steps_reached"
     assert data["metrics"]["completed_agents"] < 2

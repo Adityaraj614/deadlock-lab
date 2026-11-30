@@ -1,0 +1,273 @@
+{
+  "my_test_scenario": {
+    "agents": [
+      {
+        "goal": {
+          "x": 10,
+          "y": 1
+        },
+        "id": "robot_1",
+        "position": {
+          "x": 1,
+          "y": 1
+        },
+        "priority": 1,
+        "speed": 1.0,
+        "status": "idle"
+      },
+      {
+        "goal": {
+          "x": 10,
+          "y": 10
+        },
+        "id": "robot_2",
+        "position": {
+          "x": 1,
+          "y": 10
+        },
+        "priority": 1,
+        "speed": 1.0,
+        "status": "idle"
+      }
+    ],
+    "goals": [
+      {
+        "assigned_agent_id": "robot_1",
+        "id": "goal_1",
+        "is_completed": false,
+        "position": {
+          "x": 10,
+          "y": 1
+        }
+      },
+      {
+        "assigned_agent_id": "robot_2",
+        "id": "goal_2",
+        "is_completed": false,
+        "position": {
+          "x": 10,
+          "y": 10
+        }
+      }
+    ],
+    "grid_height": 12,
+    "grid_width": 12,
+    "obstacles": [
+      {
+        "id": "obs_1",
+        "is_dynamic": false,
+        "position": {
+          "x": 2,
+          "y": 2
+        }
+      },
+      {
+        "id": "obs_2",
+        "is_dynamic": false,
+        "position": {
+          "x": 5,
+          "y": 5
+        }
+      }
+    ]
+  },
+  "temp_scenario_sim": {
+    "agents": [
+      {
+        "goal": {
+          "x": 10,
+          "y": 1
+        },
+        "id": "robot_1",
+        "position": {
+          "x": 1,
+          "y": 1
+        },
+        "priority": 1,
+        "speed": 1.0,
+        "status": "idle"
+      },
+      {
+        "goal": {
+          "x": 10,
+          "y": 10
+        },
+        "id": "robot_2",
+        "position": {
+          "x": 1,
+          "y": 10
+        },
+        "priority": 1,
+        "speed": 1.0,
+        "status": "idle"
+      }
+    ],
+    "goals": [
+      {
+        "assigned_agent_id": "robot_1",
+        "id": "goal_1",
+        "is_completed": false,
+        "position": {
+          "x": 10,
+          "y": 1
+        }
+      },
+      {
+        "assigned_agent_id": "robot_2",
+        "id": "goal_2",
+        "is_completed": false,
+        "position": {
+          "x": 10,
+          "y": 10
+        }
+      }
+    ],
+    "grid_height": 12,
+    "grid_width": 12,
+    "obstacles": [
+      {
+        "id": "obs_1",
+        "is_dynamic": false,
+        "position": {
+          "x": 2,
+          "y": 2
+        }
+      },
+      {
+        "id": "obs_2",
+        "is_dynamic": false,
+        "position": {
+          "x": 5,
+          "y": 5
+        }
+      },
+      {
+        "id": "obs_3",
+        "is_dynamic": false,
+        "position": {
+          "x": 8,
+          "y": 3
+        }
+      }
+    ]
+  },
+  "warehouse_test_01": {
+    "agents": [
+      {
+        "goal": {
+          "x": 10,
+          "y": 1
+        },
+        "id": "robot_1",
+        "position": {
+          "x": 1,
+          "y": 1
+        },
+        "priority": 1,
+        "speed": 1.0,
+        "status": "idle"
+      },
+      {
+        "goal": {
+          "x": 10,
+          "y": 5
+        },
+        "id": "robot_2",
+        "position": {
+          "x": 1,
+          "y": 5
+        },
+        "priority": 1,
+        "speed": 1.0,
+        "status": "idle"
+      },
+      {
+        "goal": {
+          "x": 1,
+          "y": 10
+        },
+        "id": "robot_3",
+        "position": {
+          "x": 10,
+          "y": 10
+        },
+        "priority": 1,
+        "speed": 1.0,
+        "status": "idle"
+      }
+    ],
+    "goals": [
+      {
+        "assigned_agent_id": "robot_1",
+        "id": "goal_robot_1",
+        "is_completed": false,
+        "position": {
+          "x": 10,
+          "y": 1
+        }
+      },
+      {
+        "assigned_agent_id": "robot_2",
+        "id": "goal_robot_2",
+        "is_completed": false,
+        "position": {
+          "x": 10,
+          "y": 5
+        }
+      },
+      {
+        "assigned_agent_id": "robot_3",
+        "id": "goal_robot_3",
+        "is_completed": false,
+        "position": {
+          "x": 1,
+          "y": 10
+        }
+      }
+    ],
+    "grid_height": 12,
+    "grid_width": 12,
+    "obstacles": [
+      {
+        "id": "obstacle_3_3",
+        "is_dynamic": false,
+        "position": {
+          "x": 3,
+          "y": 3
+        }
+      },
+      {
+        "id": "obstacle_4_3",
+        "is_dynamic": false,
+        "position": {
+          "x": 4,
+          "y": 3
+        }
+      },
+      {
+        "id": "obstacle_5_3",
+        "is_dynamic": false,
+        "position": {
+          "x": 5,
+          "y": 3
+        }
+      },
+      {
+        "id": "obstacle_6_3",
+        "is_dynamic": false,
+        "position": {
+          "x": 6,
+          "y": 3
+        }
+      },
+      {
+        "id": "obstacle_7_3",
+        "is_dynamic": false,
+        "position": {
+          "x": 7,
+          "y": 3
+        }
+      }
+    ]
+  }
+}

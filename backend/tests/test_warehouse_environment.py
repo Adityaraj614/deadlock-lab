@@ -95,6 +95,34 @@ def test_no_overlapping_goals():
         pass
 
 
+def test_environment_reset_restores_initial_layout_and_agent_state():
+    agent = Agent(
+        id="a1", position=Position(x=1, y=1), goal=Position(x=4, y=4)
+    )
+    obstacle = Obstacle(id="o1", position=Position(x=2, y=2))
+    goal = Goal(id="g1", position=Position(x=4, y=4), assigned_agent_id="a1")
+    env = WarehouseGridEnvironment(
+        grid_width=6,
+        grid_height=6,
+        obstacles=[obstacle],
+        agents=[agent],
+        goals=[goal],
+    )
+
+    env.agents[0].position = Position(x=3, y=3)
+    env.agents[0].status = "moving"
+    env.obstacles[0].position = Position(x=0, y=0)
+    env.goals.clear()
+
+    env.reset()
+
+    assert env.agents[0].position == Position(x=1, y=1)
+    assert env.agents[0].status == "idle"
+    assert env.obstacles[0].position == Position(x=2, y=2)
+    assert env.goals == [goal]
+    assert env.agents[0] is not agent
+
+
 # Helper Goal class (move to proper location in real code)
 from app.models.goal import Goal
 

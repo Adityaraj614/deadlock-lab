@@ -225,6 +225,61 @@ def test_all_strategies_prevent_vertex_and_edge_collisions():
         ]
 
 
+def test_multiple_agents_targeting_one_destination_remain_safe():
+    actions = [
+        Action(agent_id="a", action_type=ActionType.MOVE_RIGHT),
+        Action(agent_id="b", action_type=ActionType.MOVE_LEFT),
+        Action(agent_id="c", action_type=ActionType.MOVE_DOWN),
+    ]
+
+    for strategy in CoordinationStrategy:
+        state = make_state(
+            Agent(id="a", position=Position(x=0, y=1), goal=Position(x=5, y=1), priority=2),
+            Agent(id="b", position=Position(x=2, y=1), goal=Position(x=0, y=1), priority=1),
+            Agent(id="c", position=Position(x=1, y=0), goal=Position(x=1, y=5), priority=3),
+        )
+        result = MultiAgentExecutor.execute(
+            state, actions, 6, 6, strategy=strategy
+        )
+        positions = {(agent.position.x, agent.position.y) for agent in result.agents}
+
+        assert len(positions) == len(result.agents)
+        moved = sum(
+            agent.position != original
+            for agent, original in zip(
+                result.agents,
+                [Position(x=0, y=1), Position(x=2, y=1), Position(x=1, y=0)],
+            )
+        )
+        assert moved == (1 if strategy in {
+            CoordinationStrategy.PRIORITY,
+            CoordinationStrategy.RESERVATION,
+        } else 0)
+
+
+def test_one_blocked_movement_is_counted_once():
+    metrics = SimulationMetrics()
+    state = make_state(
+        Agent(id="a", position=Position(x=0, y=1), goal=Position(x=5, y=1)),
+        Agent(id="b", position=Position(x=2, y=1), goal=Position(x=0, y=1)),
+    )
+
+    MultiAgentExecutor.execute(
+        state,
+        [
+            Action(agent_id="a", action_type=ActionType.MOVE_RIGHT),
+            Action(agent_id="b", action_type=ActionType.MOVE_LEFT),
+        ],
+        6,
+        6,
+        metrics=metrics,
+        strategy=CoordinationStrategy.PRIORITY,
+    )
+
+    assert metrics.waiting_agents == 1
+    assert metrics.blocked_events == 1
+
+
 def test_completed_robots_remain_at_their_goals():
     completed = Agent(
         id="done",

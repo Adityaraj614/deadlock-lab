@@ -1,3 +1,4 @@
+from copy import deepcopy
 from typing import Optional
 
 from app.models.obstacle import Obstacle
@@ -32,6 +33,9 @@ class WarehouseGridEnvironment:
         self.goals: list[Goal] = goals if goals is not None else []
 
         self._validate_no_overlaps()
+        self._initial_obstacles = deepcopy(self.obstacles)
+        self._initial_agents = deepcopy(self.agents)
+        self._initial_goals = deepcopy(self.goals)
 
     # ------------------------------------------------------------------
     # Position validation
@@ -192,10 +196,11 @@ class WarehouseGridEnvironment:
 
     def reset(self) -> None:
         """Reset the environment to its initial state."""
-        # Positions and goals are retained; only step-relevant state is cleared.
-        # Environments typically don't have internal step counters, but this
-        # method ensures the object can be reused cleanly.
-        pass
+        # Restore independent copies so callers can safely mutate the current
+        # environment and then reuse it without altering the initial layout.
+        self.obstacles = deepcopy(self._initial_obstacles)
+        self.agents = deepcopy(self._initial_agents)
+        self.goals = deepcopy(self._initial_goals)
 
     # ------------------------------------------------------------------
     # Internal validation
@@ -203,14 +208,14 @@ class WarehouseGridEnvironment:
 
     def _validate_no_overlaps(self) -> None:
         """Validate that no agents/obstacles/goal overlap at init."""
-        all_positions: dict[Position, int] = {}
+        all_positions: dict[tuple[int, int], int] = {}
 
         for obs in self.obstacles:
-            p = obs.position
+            p = (obs.position.x, obs.position.y)
             all_positions[p] = all_positions.get(p, 0) + 1
 
         for i, agent in enumerate(self.agents):
-            p = agent.position
+            p = (agent.position.x, agent.position.y)
             if p in all_positions:
                 raise ValueError(
                     f"Agent '{agent.id}' position {p} overlaps with obstacle"
@@ -242,9 +247,9 @@ class WarehouseGridEnvironment:
                 )
 
         # Check goal overlaps
-        goal_positions: dict[Position, int] = {}
+        goal_positions: dict[tuple[int, int], int] = {}
         for goal in self.goals:
-            p = goal.position
+            p = (goal.position.x, goal.position.y)
             goal_positions[p] = goal_positions.get(p, 0) + 1
         if any(
             count > 1 for count in goal_positions.values()

@@ -40,7 +40,7 @@ _SCENARIO_CONFIG_PATH = "configs/warehouse_scenarios.yaml"
 
 
 def _load_scenario_config(name: str) -> dict:
-    """Load a warehouse scenario configuration by name from the YAML file."""
+    """Load a predefined or persisted custom warehouse scenario."""
     import yaml
     from pathlib import Path
 
@@ -55,7 +55,16 @@ def _load_scenario_config(name: str) -> dict:
         )
 
     if name not in config:
-        available = list(config.keys()) if config else []
+        custom_path = Path(__file__).resolve().parent.parent.parent / "configs" / "warehouse_custom_scenarios.json"
+        try:
+            import json
+            with custom_path.open("r", encoding="utf-8") as f:
+                custom = json.load(f) or {}
+        except FileNotFoundError:
+            custom = {}
+        if isinstance(custom, dict) and name in custom:
+            return custom[name]
+        available = list(config.keys()) + [key for key in custom if key not in config]
         raise HTTPException(
             status_code=404, detail=f"Scenario '{name}' not found. Available: {available}"
         )
@@ -111,6 +120,7 @@ def _env_to_simulation_state(env: WarehouseGridEnvironment) -> SimulationState:
         grid_height=grid_height,
         agents=agents,
         obstacles=obstacles,
+        goals=[goal.model_copy(deep=True) for goal in env.goals],
     )
 
     return state
@@ -199,10 +209,8 @@ def run_experiment(
 
     state = session.state
     metrics = session.metrics
-    final_completed = sum(agent.position == agent.goal for agent in state.agents)
-    completion_rate = round(
-        final_completed / len(state.agents) * 100, 2
-    ) if state.agents else 0.0
+    final_completed = metrics.completed_agents
+    completion_rate = metrics.completion_rate
     termination_reason = metrics.simulation_termination_reason or "finished early"
 
     result: dict[str, Any] = {
@@ -219,12 +227,16 @@ def run_experiment(
         "completion_rate": completion_rate,
         "total_path_length": round(metrics.total_path_length, 2),
         "waiting_steps": metrics.waiting_steps,
+        "blocked_events": metrics.blocked_events,
+        "recovery_attempts": metrics.deadlock_recovery_attempts,
+        "execution_time": round(metrics.execution_time, 6),
+        # Legacy compatibility alias; it has always represented blocked events.
         "blocked_steps": metrics.blocked_events,
         "deadlocks_detected": metrics.deadlocks_detected,
         "deadlock_recovery_attempts": metrics.deadlock_recovery_attempts,
         "successful_recoveries": metrics.successful_recoveries,
         "collisions_prevented": metrics.collisions_prevented,
-        "finished": metrics.simulation_complete and final_completed == len(state.agents),
+        "finished": session.status == "completed",
     }
 
     # Store result in the in-memory store

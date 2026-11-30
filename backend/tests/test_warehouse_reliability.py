@@ -45,7 +45,7 @@ def test_scenario_strategy_is_deterministic_and_safe(scenario, strategy):
         assert metrics["simulation_termination_reason"] == "all_agents_completed"
         assert metrics["total_path_length"] > 0
         _assert_safe_replay(session)
-        results.append(metrics)
+        results.append({key: value for key, value in metrics.items() if key != "execution_time"})
 
     assert results[0] == results[1]
 

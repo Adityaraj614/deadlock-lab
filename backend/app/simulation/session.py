@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import time
 from typing import Any
 
 from app.algorithms.astar import a_star
@@ -41,6 +42,11 @@ class SimulationSession:
     reservation_table: ReservationTable | None = None
     replay: list[dict[str, Any]] = field(default_factory=list)
     paused: bool = False
+    failure_reason: str | None = None
+    _started_at: float | None = field(default=None, repr=False)
+    _ended_at: float | None = field(default=None, repr=False)
+    _paused_at: float | None = field(default=None, repr=False)
+    _paused_duration: float = field(default=0.0, repr=False)
 
     def load(
         self,
@@ -50,10 +56,27 @@ class SimulationSession:
     ) -> SimulationState:
         if max_steps < 1:
             raise ValueError("max_steps must be at least 1")
-        state = _build_state(scenario_name)
+        return self.load_state(
+            scenario_name,
+            _build_state(scenario_name),
+            strategy=strategy,
+            max_steps=max_steps,
+        )
+
+    def load_state(
+        self,
+        scenario_name: str,
+        state: SimulationState,
+        strategy: CoordinationStrategy = CoordinationStrategy.FULL,
+        max_steps: int = 100,
+    ) -> SimulationState:
+        """Load an already validated state while preserving normal session semantics."""
+        if max_steps < 1:
+            raise ValueError("max_steps must be at least 1")
         self.scenario_name = scenario_name
         self.initial_state = state.model_copy(deep=True)
         self.metrics = SimulationMetrics()
+        self.metrics.total_agents = len(state.agents)
         self.strategy = strategy
         self.max_steps = max_steps
         self.reservation_table = ReservationTable(
@@ -61,10 +84,15 @@ class SimulationSession:
             grid_height=state.grid_height,
             max_time=max_steps + 1,
         )
-        self.engine = SimulationEngine(state, self.metrics)
+        self.engine = SimulationEngine(state.model_copy(deep=True), self.metrics)
         self.engine._grid_width = state.grid_width
         self.engine._grid_height = state.grid_height
         self.paused = False
+        self.failure_reason = None
+        self._started_at = None
+        self._ended_at = None
+        self._paused_at = None
+        self._paused_duration = 0.0
         self.replay = []
         self._snapshot()
         return self.state
@@ -83,6 +111,7 @@ class SimulationSession:
         self.replay.append(self.serialize_state())
 
     def serialize_state(self) -> dict[str, Any]:
+        self._update_execution_time()
         state = self.state
         data = state.model_dump(mode="json")
         data["scenario"] = self.scenario_name
@@ -97,13 +126,40 @@ class SimulationSession:
     def status(self) -> str:
         if not self.loaded:
             return "idle"
-        if self.state.is_finished:
-            return "completed"
+        if self.failure_reason:
+            return "failed"
         if self.paused:
             return "paused"
+        if self.state.is_finished:
+            if self.metrics.simulation_termination_reason == "max_steps_reached":
+                return "max_steps_reached"
+            if self.metrics.simulation_termination_reason == "all_agents_completed":
+                return "completed"
+            return "failed"
         if self.state.is_running:
             return "running"
         return "ready"
+
+    def _update_execution_time(self) -> None:
+        if self._started_at is None:
+            self.metrics.execution_time = 0.0
+            return
+        end = self._ended_at if self._ended_at is not None else time.perf_counter()
+        paused_duration = self._paused_duration
+        if self._paused_at is not None:
+            paused_duration += max(0.0, end - self._paused_at)
+        self.metrics.execution_time = max(0.0, end - self._started_at - paused_duration)
+
+    def _start_clock(self) -> None:
+        if self._started_at is None:
+            self._started_at = time.perf_counter()
+
+    def _finish(self, reason: str) -> None:
+        self.state.is_finished = True
+        self.state.is_running = False
+        self.metrics.mark_complete(reason)
+        self._ended_at = time.perf_counter()
+        self._update_execution_time()
 
     def _actions(self) -> list[Action]:
         actions: list[Action] = []
@@ -133,9 +189,18 @@ class SimulationSession:
         return actions
 
     def _mark_completed(self) -> None:
+        agents_by_id = {agent.id: agent for agent in self.state.agents}
         for agent in self.state.agents:
             if agent.position == agent.goal:
                 agent.status = AgentStatus.COMPLETED
+
+        for goal in self.state.goals:
+            assigned_agent = agents_by_id.get(goal.assigned_agent_id)
+            goal.is_completed = bool(
+                assigned_agent
+                and assigned_agent.position == assigned_agent.goal
+                and goal.position == assigned_agent.goal
+            )
 
         self.metrics.completed_agents = sum(
             agent.status == AgentStatus.COMPLETED for agent in self.state.agents
@@ -153,10 +218,11 @@ class SimulationSession:
         if self.state.is_finished:
             return self.state
 
+        self._start_clock()
+
         self._mark_completed()
         if self.metrics.completed_agents == len(self.state.agents):
-            self.state.is_finished = True
-            self.metrics.mark_complete("all_agents_completed")
+            self._finish("all_agents_completed")
             self._snapshot()
             return self.state
 
@@ -177,13 +243,9 @@ class SimulationSession:
         self._mark_completed()
 
         if self.metrics.completed_agents == len(self.state.agents):
-            self.state.is_finished = True
-            self.state.is_running = False
-            self.metrics.mark_complete("all_agents_completed")
+            self._finish("all_agents_completed")
         elif self.state.current_step >= self.max_steps:
-            self.state.is_finished = True
-            self.state.is_running = False
-            self.metrics.mark_complete("max_steps_reached")
+            self._finish("max_steps_reached")
         self._snapshot()
         return self.state
 
@@ -200,14 +262,21 @@ class SimulationSession:
     def pause(self) -> SimulationState:
         if not self.loaded:
             raise RuntimeError("No scenario is loaded")
+        if self.state.is_finished:
+            return self.state
         self.paused = True
         self.state.is_running = False
+        if self._started_at is not None and self._paused_at is None:
+            self._paused_at = time.perf_counter()
         return self.state
 
     def resume(self) -> SimulationState:
         if not self.loaded:
             raise RuntimeError("No scenario is loaded")
         if not self.state.is_finished:
+            if self._paused_at is not None:
+                self._paused_duration += max(0.0, time.perf_counter() - self._paused_at)
+                self._paused_at = None
             self.paused = False
             self.state.is_running = True
         return self.state
@@ -219,6 +288,7 @@ class SimulationSession:
         self.engine._grid_width = self.initial_state.grid_width
         self.engine._grid_height = self.initial_state.grid_height
         self.metrics = SimulationMetrics()
+        self.metrics.total_agents = len(self.initial_state.agents)
         self.engine.metrics = self.metrics
         self.reservation_table = ReservationTable(
             grid_width=self.initial_state.grid_width,
@@ -226,6 +296,11 @@ class SimulationSession:
             max_time=self.max_steps + 1,
         )
         self.paused = False
+        self.failure_reason = None
+        self._started_at = None
+        self._ended_at = None
+        self._paused_at = None
+        self._paused_duration = 0.0
         self.replay = []
         self._snapshot()
         return self.state

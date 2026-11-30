@@ -153,7 +153,57 @@ export function simulateResume() {
     return apiFetch('/api/simulate/resume', { method: 'POST' });
 }
 
-/** --- Experiment Endpoints --- */
+/** --- Custom Scenario Endpoints --- */
+
+/**
+ * List all saved custom scenarios.
+ */
+export function listCustomScenarios() {
+    return apiFetch('/api/custom-scenarios').then(data => data.scenarios || []);
+}
+
+/**
+ * Create a new custom scenario.
+ * scenario should have: grid_width, grid_height, obstacles, agents, goals
+ */
+export function createCustomScenario(name, scenario) {
+    return apiFetch('/api/custom-scenarios', {
+        method: 'POST',
+        body: JSON.stringify({ name, scenario }),
+    });
+}
+
+/**
+ * Load a saved custom scenario.
+ */
+export function getCustomScenario(name) {
+    return apiFetch(`/api/custom-scenarios/${name}`);
+}
+
+/** Load a saved custom scenario into the live simulation session. */
+export function loadCustomScenario(name, strategy = 'full', maxSteps = 100) {
+    return apiFetch('/api/custom-scenario/load', {
+        method: 'POST',
+        body: JSON.stringify({ name, strategy, max_steps: maxSteps }),
+    });
+}
+
+/**
+ * Update an existing custom scenario.
+ */
+export function updateCustomScenario(name, scenario) {
+    return apiFetch(`/api/custom-scenarios/${name}`, {
+        method: 'PUT',
+        body: JSON.stringify(scenario),
+    });
+}
+
+/**
+ * Delete a custom scenario.
+ */
+export function deleteCustomScenario(name) {
+    return apiFetch(`/api/custom-scenarios/${name}`, { method: 'DELETE' });
+}
 
 /** Run all four coordination strategies against one scenario. */
 export function runExperimentComparison(scenarioName, maxSteps = 100) {

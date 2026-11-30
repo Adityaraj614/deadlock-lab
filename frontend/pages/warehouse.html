@@ -93,7 +93,8 @@
                     </div>
                     
                     <div class="empty-state" id="empty-state">
-                        <span>Select a scenario to initialize the warehouse environment.</span>
+                        <h3>Ready to simulate?</h3>
+                        <p>Select a predefined warehouse scenario or create your own custom layout to begin.</p>
                     </div>
                     
                     <!-- Grid container for JS warehouse-grid integration -->
@@ -128,39 +129,54 @@
                         <div class="metric-value" id="total-steps">0</div>
                         <div class="metric-label">Steps</div>
                     </div>
-                    <div class="metric-item">
+                    <div class="metric-card">
                         <div class="metric-value" id="completed-agents">0</div>
                         <div class="metric-label">Completed</div>
                     </div>
-                    <div class="metric-item">
+                    <div class="metric-card">
+                        <div class="metric-value" id="completion-rate">0%</div>
+                        <div class="metric-label">Completion<br>Rate</div>
+                    </div>
+                    <div class="metric-card">
                         <div class="metric-value" id="waiting-agents">0</div>
                         <div class="metric-label">Waiting</div>
                     </div>
-                    <div class="metric-item">
+                    <div class="metric-card">
                         <div class="metric-value" id="blocked-agents">0</div>
                         <div class="metric-label">Blocked</div>
                     </div>
-                    <div class="metric-item">
+                    <div class="metric-card">
+                        <div class="metric-value" id="blocked-events">0</div>
+                        <div class="metric-label">Blocked<br>Events</div>
+                    </div>
+                    <div class="metric-card">
                         <div class="metric-value" id="deadlocks">0</div>
-                        <div class="metric-label">Deadlocks Detected</div>
+                        <div class="metric-label">Deadlocks</div>
                     </div>
-                    <div class="metric-item">
+                    <div class="metric-card">
                         <div class="metric-value" id="collisions">0</div>
-                        <div class="metric-label">Collisions Prevented</div>
+                        <div class="metric-label">Collisions<br>Prevented</div>
                     </div>
-                    <div class="metric-item">
+                    <div class="metric-card">
                         <div class="metric-value" id="path-length">0</div>
-                        <div class="metric-label">Path Length</div>
+                        <div class="metric-label">Path<br>Length</div>
                     </div>
-                    <div class="metric-item">
+                    <div class="metric-card">
                         <div class="metric-value" id="recoveries">0</div>
                         <div class="metric-label">Recoveries</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-value" id="execution-time">0.000s</div>
+                        <div class="metric-label">Execution<br>Time</div>
                     </div>
                 </div>
                 
                 <!----- D.5 Event Log ----->
                 <div class="event-log-section" id="event-log-section">
-                    <div class="event-log-header">Event Log</div>
+                    <div class="event-log-header">
+                        <span class="event-log-title">Event Log</span>
+                        <button id="clear-events" aria-label="Clear event log">X</button>
+                    </div>
                     <div class="event-log-body" id="event-log-body">
                         <span>Select a scenario to begin simulation</span>
                     </div>
@@ -235,64 +251,139 @@
                     <div class="workspace-header">
                         <h2 id="scenario-builder-title">Scenario Builder</h2>
                         <div class="scenario-info">
-                            <span class="scenario-name">Custom environments</span>
-                            <span class="grid-dimensions">Coming Soon</span>
+                            <span class="scenario-name" id="builder-scenario-name">New scenario</span>
+                            <span class="grid-dimensions" id="builder-scenario-status">Unsaved draft</span>
                         </div>
                     </div>
-                    <div class="scenario-builder-placeholder">
-                        <span class="coming-soon-badge">Coming Soon</span>
-                        <p>Create custom warehouse environments by designing grid layouts, placing obstacles, defining robot start and goal positions, and configuring multiple agents.</p>
+
+                    <div class="builder-container">
+                        <div class="builder-workspace">
+                            <aside class="builder-controls" aria-label="Scenario Builder configuration">
+                            <div class="builder-config-section grid-dimensions">
+                                <div class="section-title">Grid dimensions</div>
+                                <div class="builder-dimension-fields">
+                                    <label for="builder-width">Width</label>
+                                    <input id="builder-width" type="number" min="4" max="30" value="12" inputmode="numeric">
+                                    <label for="builder-height">Height</label>
+                                    <input id="builder-height" type="number" min="4" max="30" value="12" inputmode="numeric">
+                                </div>
+                                <button class="btn btn-primary builder-action" id="apply-builder-grid" type="button">Apply Grid</button>
+                                <p class="builder-help">Choose dimensions from 4 × 4 up to 30 × 30.</p>
+                                <p class="builder-validation" id="builder-validation" role="status" aria-live="polite"></p>
+                                <p class="builder-feedback" id="builder-feedback" role="status" aria-live="polite"></p>
+                            </div>
+
+                            <div class="builder-config-section tools-section">
+                                <div class="section-title">Tools</div>
+                                <select class="builder-tool-dropdown" aria-label="Primary tool selector">
+                                    <option value="obstacle" selected>Obstacle</option>
+                                    <option value="eraser">Eraser</option>
+                                    <option value="robot">Robot</option>
+                                    <option value="goal">Goal</option>
+                                </select>
+                                <button class="btn-action" id="cancel-robot-selection" type="button" disabled>Cancel robot selection</button>
+                            </div>
+
+                            <div class="builder-config-section scenario-management">
+                                <div class="section-title">Scenario Management</div>
+                                <button class="btn-action" id="create-new-scenario" type="button">+ Create New Scenario</button>
+                                <label for="custom-scenario-select" class="builder-help">Select saved scenario:</label>
+                                <select class="scenario-select" id="custom-scenario-select" aria-label="Saved custom scenarios">
+                                    <option value="" disabled selected>No saved scenarios</option>
+                                </select>
+                                <div class="builder-management-actions">
+                                    <button class="btn btn-primary" id="save-custom-scenario" type="button">Save Scenario</button>
+                                    <button class="btn-action" id="delete-custom-scenario" type="button">Delete Scenario</button>
+                                    <button class="btn-action" id="launch-custom-scenario" type="button" title="Load the saved scenario into Simulation without starting it">Launch to Simulation</button>
+                                </div>
+                                <p class="builder-help">Save stores this draft. Launch transfers the saved scenario to Simulation; it does not start the run.</p>
+                            </div>
+
+            <div class="builder-modal hidden" id="scenario-name-modal" role="dialog" aria-modal="true" aria-labelledby="scenario-name-title">
+                <div class="builder-modal-card">
+                    <h3 id="scenario-name-title">Create New Scenario</h3>
+                    <p class="builder-help">Choose a unique name. The new scenario starts as an empty editable draft.</p>
+                    <label for="new-scenario-name">Scenario name</label>
+                    <input id="new-scenario-name" type="text" maxlength="80" autocomplete="off">
+                    <p class="builder-modal-error" id="new-scenario-error" role="alert"></p>
+                    <div class="builder-modal-actions">
+                        <button class="btn btn-primary" id="confirm-create-scenario" type="button">Create</button>
+                        <button class="btn-action" id="cancel-create-scenario" type="button">Cancel</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="builder-modal hidden" id="delete-scenario-modal" role="dialog" aria-modal="true" aria-labelledby="delete-scenario-title">
+                <div class="builder-modal-card">
+                    <h3 id="delete-scenario-title">Delete Scenario</h3>
+                    <p class="builder-help" id="delete-scenario-message"></p>
+                    <p class="builder-modal-error" id="delete-scenario-error" role="alert"></p>
+                    <div class="builder-modal-actions">
+                        <button class="btn btn-primary" id="confirm-delete-scenario" type="button">Delete</button>
+                        <button class="btn-action" id="cancel-delete-scenario" type="button">Cancel</button>
+                    </div>
+                </div>
+            </div>
+
+
+                            </aside>
+                        <section class="builder-editor" aria-label="Interactive warehouse grid editor">
+                            <div class="builder-editor-header">
+                                <div>
+                                    <div class="section-title">Editing area</div>
+                                    <p>Choose a tool, then click cells to edit obstacles, robots or goals.</p>
+                                </div>
+                                <span class="builder-tool-readout" id="builder-tool-readout">Obstacle tool</span>
+                            </div>
+
+                            <div class="builder-grid-shell">
+                                <div id="builder-grid" class="builder-grid" role="grid" aria-label="Scenario Builder grid"></div>
+                            </div>
+
+                            <!-- Grid Legend -->
+                            <div class="builder-legend">
+                                <span class="legend-item"><span class="legend-obstacle"></span>Obstacle</span>
+                                <span class="legend-item"><span class="legend-robot"></span>Robot</span>
+                                <span class="legend-item"><span class="legend-goal"></span>Goal</span>
+                                <span class="legend-item"><span class="legend-empty"></span>Empty</span>
+                            </div>
+                        </section>
+                        </div>
+
+                        <div class="builder-information">
+                                <div class="builder-info-section warehouse-information-card">
+                                    <div class="section-title">WAREHOUSE</div>
+                                    <dl>
+                                        <div><dt>Dimensions</dt><dd id="builder-dimensions">12 × 12</dd></div>
+                                        <div><dt>Total cells</dt><dd id="builder-total-cells">144</dd></div>
+                                        <div><dt>Obstacles</dt><dd id="builder-obstacle-count">0</dd></div>
+                                    </dl>
+                                </div>
+
+                                <div class="builder-info-section robots-information-card">
+                                    <div class="section-title">ROBOTS</div>
+                                    <dl>
+                                        <div><dt>Total robots</dt><dd id="builder-robot-count">0</dd></div>
+                                        <div><dt>Assigned goals</dt><dd id="builder-goal-count">0</dd></div>
+                                        <div><dt>Unassigned robots</dt><dd id="builder-unassigned-robots">0</dd></div>
+                                    </dl>
+                                </div>
+
+                                <div class="builder-info-section selection-information-card">
+                                    <div class="section-title">SELECTION</div>
+                                    <dl>
+                                        <div><dt>Selected robot</dt><dd id="builder-selected-robot">None</dd></div>
+                                    </dl>
+                                </div>
+                        </div>
                     </div>
                 </section>
             </main>
-            
-            <!----- E. Right Information Panel (~290px) ----->
-            <aside class="side-panel" role="complementary">
-                <!-- Scenario Details Section -->
-                <div class="info-section" id="info-scenario">
-                    <div class="section-title">Scenario Details</div>
-                    <div class="content" id="info-scenario-details">
-                        <p>No scenario loaded</p>
-                    </div>
-                </div>
-                
-                <!-- Agent Information Section -->
-                <div class="info-section hidden" id="info-agents">
-                    <div class="section-title">Agent Information</div>
-                    <div class="content" id="info-agents-content">
-                        <p>No agents loaded</p>
-                    </div>
-                </div>
-                
-                <!-- Selected Agent Details Section -->
-                <div class="info-section hidden" id="info-selected">
-                    <div class="section-title">Selected Agent</div>
-                    <div class="content" id="info-selected-agent">
-                        <p>No agent selected</p>
-                    </div>
-                </div>
-                
-                <!-- Simulation Status Section -->
-                <div class="info-section" id="info-status">
-                    <div class="section-title">Simulation Status</div>
-                    <div class="content" id="info-status-text">
-                        <p>Simulation stopped</p>
-                    </div>
-                </div>
-                
-                <!-- Recent Events Section -->
-                <div class="info-section hidden" id="info-events">
-                    <div class="section-title">Recent Events</div>
-                    <div class="content" id="info-events-content">
-                        <p>No events</p>
-                    </div>
-                </div>
-            </aside>
-        </main>
+
     </div>
     
     <!-- JavaScript Files -->
-    <script type="module" src="../js/warehouse.js?v=3"></script>
+    <script type="module" src="../js/warehouse.js?v=4"></script>
     
     <!-- Global CSS -->
     <link rel="stylesheet" href="../css/global.css">

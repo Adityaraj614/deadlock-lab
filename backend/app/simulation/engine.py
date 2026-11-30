@@ -25,6 +25,7 @@ class SimulationEngine:
         self.state.is_finished = False
 
         if self.metrics is not None:
+            self.metrics.total_agents = len(self.state.agents)
             self.metrics.total_steps = 0
             self.metrics.completed_agents = 0
             self.metrics.waiting_agents = 0
@@ -41,6 +42,7 @@ class SimulationEngine:
             self.metrics.average_steps_per_completed = 0.0
             self.metrics.simulation_complete = False
             self.metrics.simulation_termination_reason = None
+            self.metrics.execution_time = 0.0
 
         return self.state
 

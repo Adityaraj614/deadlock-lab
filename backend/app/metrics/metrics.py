@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 
 from app.models.agent import Agent, AgentStatus
 from app.simulation.state import SimulationState
@@ -15,6 +15,7 @@ class SimulationMetrics:
     coordination statistics, suitable for frontend charting.
     """
 
+    total_agents: int = 0
     total_steps: int = 0
     completed_agents: int = 0
     waiting_agents: int = 0
@@ -30,6 +31,7 @@ class SimulationMetrics:
     average_steps_per_completed: float = 0.0
     simulation_complete: bool = False
     simulation_termination_reason: str | None = None
+    execution_time: float = 0.0
     _active_deadlock: frozenset[str] = field(default_factory=frozenset, repr=False)
 
     # ------------------------------------------------------------------
@@ -40,6 +42,7 @@ class SimulationMetrics:
         """Record metrics from a single simulation step."""
 
         self.total_steps += 1
+        self.total_agents = len(state.agents)
 
         # Count agent statuses.
         self.waiting_agents = sum(
@@ -48,8 +51,11 @@ class SimulationMetrics:
         self.blocked_agents = sum(
             1 for a in state.agents if a.status == AgentStatus.BLOCKED
         )
+        # ``waiting_steps`` is the aggregate number of agents waiting during
+        # this timestep.  ``blocked_events`` is recorded separately by the
+        # executor for movement attempts rejected by coordination, so that a
+        # blocked attempt is counted exactly once.
         self.waiting_steps += self.waiting_agents
-        self.blocked_events += self.blocked_agents
 
         # Completed agents have reached their goal.
         self.completed_agents = sum(
@@ -65,7 +71,7 @@ class SimulationMetrics:
         self.collisions_prevented += 1
 
     def record_blocked_events(self, count: int) -> None:
-        """Record agents whose movement was blocked in a timestep."""
+        """Record movement attempts rejected during one timestep."""
         self.blocked_events += max(count, 0)
 
     # ------------------------------------------------------------------
@@ -102,7 +108,7 @@ class SimulationMetrics:
     # ------------------------------------------------------------------
 
     def add_path_length(self, length: float) -> None:
-        """Add the path length of a completed agent."""
+        """Add movement distance observed during a simulation timestep."""
         self.total_path_length += length
         self.average_steps_per_completed = (
             self.total_path_length / self.completed_agents
@@ -124,6 +130,13 @@ class SimulationMetrics:
         self.simulation_complete = False
         self.simulation_termination_reason = None
 
+    @property
+    def completion_rate(self) -> float:
+        """Percentage of agents that reached their assigned goals."""
+        if self.total_agents == 0:
+            return 0.0
+        return round(self.completed_agents / self.total_agents * 100, 2)
+
     # ------------------------------------------------------------------
     # Serialization
     # ------------------------------------------------------------------
@@ -131,8 +144,10 @@ class SimulationMetrics:
     def to_dict(self) -> dict:
         """Convert metrics to a dictionary suitable for JSON serialization."""
         return {
+            "total_agents": self.total_agents,
             "total_steps": self.total_steps,
             "completed_agents": self.completed_agents,
+            "completion_rate": self.completion_rate,
             "waiting_agents": self.waiting_agents,
             "blocked_agents": self.blocked_agents,
             "waiting_steps": self.waiting_steps,
@@ -140,20 +155,25 @@ class SimulationMetrics:
             "collisions_prevented": self.collisions_prevented,
             "deadlocks_detected": self.deadlocks_detected,
             "deadlock_recovery_attempts": self.deadlock_recovery_attempts,
+            "recovery_attempts": self.deadlock_recovery_attempts,
             "successful_recoveries": self.successful_recoveries,
             "deadlock_incidents": self.deadlock_incidents,
             "total_path_length": self.total_path_length,
             "average_steps_per_completed": self.average_steps_per_completed,
             "simulation_complete": self.simulation_complete,
             "simulation_termination_reason": self.simulation_termination_reason,
+            "execution_time": round(self.execution_time, 6),
+            # Compatibility alias retained for older experiment consumers.
+            "blocked_steps": self.blocked_events,
         }
 
     @classmethod
     def from_dict(cls, data: dict) -> SimulationMetrics:
         """Create a SimulationMetrics instance from a dictionary."""
         instance = cls()
+        field_names = {item.name for item in fields(cls)}
         for key, value in data.items():
-            if hasattr(instance, key):
+            if key in field_names:
                 setattr(instance, key, value)
         return instance
 
