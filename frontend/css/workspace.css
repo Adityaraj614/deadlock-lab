@@ -53,10 +53,21 @@ body {
 }
 
 .warehouse-header .logo {
+    color: var(--text-primary);
+    text-decoration: none;
+}
+
+.warehouse-header .logo-word {
     color: var(--gold);
     font-weight: bold;
     font-size: 1.25rem;
     letter-spacing: 0.5px;
+}
+
+.warehouse-header .logo-lab {
+    color: var(--text-primary);
+    font-weight: normal;
+    font-size: 1rem;
 }
 
 .warehouse-header .navbar-left,
