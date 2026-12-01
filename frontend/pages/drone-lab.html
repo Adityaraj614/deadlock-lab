@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Deadlock Lab - Drone Lab</title>
+    <link rel="stylesheet" href="../css/global.css">
+    <link rel="stylesheet" href="../css/drone-lab/layout.css">
+    <link rel="stylesheet" href="../css/drone-lab/panels.css">
+    <link rel="stylesheet" href="../css/drone-lab/viewport.css">
+    <link rel="stylesheet" href="../css/drone-lab/components.css">
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+            }
+        }
+    </script>
+</head>
+<body class="drone-page">
+    <div class="drone-shell">
+        <header class="drone-header">
+            <a class="drone-brand" href="../index.html" aria-label="Deadlock Lab home">
+                <span class="drone-brand-main">Deadlock</span><span class="drone-brand-sub">Lab</span>
+            </a>
+
+            <div class="drone-heading">
+                <p class="eyebrow">Autonomous systems workspace</p>
+                <h1>Drone Lab</h1>
+                <p>Design, coordinate and evaluate autonomous aerial operations.</p>
+            </div>
+
+            <div class="drone-header-actions">
+                <a class="back-link" href="../index.html">Back to Deadlock Lab</a>
+                <span class="project-status"><span class="status-dot" aria-hidden="true"></span> Foundation ready</span>
+                <button class="icon-button" id="settings-button" type="button" aria-label="Open Drone Lab settings" title="Settings">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Zm9 3.5-2.1-.8a7.2 7.2 0 0 0-.6-1.5l.9-2.1-1.9-1.9-2.1.9a7.2 7.2 0 0 0-1.5-.6L13 3.9h-2l-.7 2.1a7.2 7.2 0 0 0-1.5.6l-2.1-.9-1.9 1.9.9 2.1a7.2 7.2 0 0 0-.6 1.5l-2.1.8v2l2.1.8c.1.5.3 1 .6 1.5l-.9 2.1 1.9 1.9 2.1-.9c.5.3 1 .5 1.5.6l.7 2.1h2l.7-2.1c.5-.1 1-.3 1.5-.6l2.1.9 1.9-1.9-.9-2.1c.3-.5.5-1 .6-1.5l2.1-.8v-2Z"/></svg>
+                </button>
+            </div>
+        </header>
+
+        <main class="drone-workspace">
+            <aside class="feature-panel" aria-label="Drone Lab features">
+                <div class="panel-heading">
+                    <div>
+                        <p class="eyebrow">Workspace modules</p>
+                        <h2>Capabilities</h2>
+                    </div>
+                    <span class="module-count">05</span>
+                </div>
+                <nav class="feature-list" id="feature-list"></nav>
+
+                <section class="recent-projects" aria-labelledby="recent-projects-title">
+                    <div class="section-heading">
+                        <h2 id="recent-projects-title">Recent projects</h2>
+                        <span class="muted-label">Local</span>
+                    </div>
+                    <div class="empty-projects">
+                        <span class="empty-icon" aria-hidden="true">+</span>
+                        <p>No projects yet</p>
+                        <span>Start a workspace when you are ready.</span>
+                        <button class="text-button" id="create-project-button" type="button">Create project</button>
+                    </div>
+                </section>
+            </aside>
+
+            <section class="preview-panel" aria-labelledby="preview-title">
+                <div class="preview-toolbar">
+                    <div>
+                        <p class="eyebrow">Simulation preview</p>
+                        <p class="preview-mode"><span class="live-indicator"></span> Standby environment</p>
+                    </div>
+                    <div class="scene-meta" aria-label="Scene information">
+                        <span>SCENE 01</span><span>CAMERA ORBIT</span><span>NO PHYSICS</span>
+                    </div>
+                </div>
+
+                <div class="viewport" id="simulation-viewport">
+                    <div class="three-viewport" id="three-viewport" aria-label="Interactive Drone Lab 3D preview"></div>
+                    <div class="viewport-grid" aria-hidden="true"></div>
+                    <div class="viewport-glow viewport-glow-one" aria-hidden="true"></div>
+                    <div class="viewport-glow viewport-glow-two" aria-hidden="true"></div>
+                    <div class="scene-axis" aria-hidden="true"><span>Y</span><i></i><span>X</span><b></b><span>Z</span></div>
+                    <div class="formation" aria-hidden="true">
+                        <span class="drone-marker marker-one"></span><span class="drone-marker marker-two"></span>
+                        <span class="drone-marker marker-three"></span><span class="drone-marker marker-four"></span>
+                        <span class="formation-line line-one"></span><span class="formation-line line-two"></span>
+                    </div>
+                    <div class="viewport-centerpiece">
+                        <div class="orbit-ring ring-one"></div><div class="orbit-ring ring-two"></div>
+                        <div class="center-dot"></div>
+                        <span class="center-label">PREVIEW ENVIRONMENT</span>
+                    </div>
+                    <div class="scene-corner scene-corner-top">ALT 120m <span>·</span> WIND 0.0m/s</div>
+                    <div class="scene-corner scene-corner-bottom">GRID 100m <span>·</span> LATENCY --</div>
+
+                    <div class="preview-overlay">
+                        <p class="eyebrow" id="preview-kicker">Selected capability</p>
+                        <h2 id="preview-title">Drone Show Designer</h2>
+                        <p id="preview-description">Design coordinated formations, transitions and synchronized aerial performances.</p>
+                        <button class="launch-button" id="launch-button" type="button">Launch workspace <span aria-hidden="true">→</span></button>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <div class="drone-toast" id="drone-toast" role="status" aria-live="polite"></div>
+    <script type="module" src="../js/drone-lab/drone-app.js"></script>
+</body>
+</html>

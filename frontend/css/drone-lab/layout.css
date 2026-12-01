@@ -1,0 +1,34 @@
+.drone-page {
+    --drone-bg: #090909;
+    --drone-surface: #141414;
+    --drone-surface-raised: #1b1b1b;
+    --drone-border: #303030;
+    --drone-border-soft: rgba(255, 255, 255, 0.08);
+    --drone-gold: #C6A15B;
+    --drone-cyan: #63c6d6;
+    --drone-text: #f4f4f4;
+    --drone-muted: #a2a2a2;
+    --drone-dim: #707070;
+    background: var(--drone-bg);
+    color: var(--drone-text);
+    min-height: 100vh;
+    overflow: hidden;
+}
+
+.drone-shell { height: 100vh; min-height: 0; display: grid; grid-template-rows: 82px minmax(0, 1fr); }
+.drone-header { display: grid; grid-template-columns: minmax(180px, 0.8fr) minmax(280px, 1fr) minmax(390px, 1.4fr); align-items: center; gap: 2rem; padding: 0 2rem; background: var(--drone-surface); border-bottom: 1px solid var(--drone-border); }
+.drone-brand { white-space: nowrap; letter-spacing: -0.02em; }
+.drone-brand-main { color: var(--drone-gold); font-size: 1.35rem; font-weight: 700; }
+.drone-brand-sub { color: var(--drone-text); font-size: 1.1rem; font-weight: 400; margin-left: 0.3rem; }
+.drone-heading { min-width: 0; }
+.drone-heading h1 { font-size: 1.15rem; line-height: 1.15; font-weight: 600; margin: 0.1rem 0 0.15rem; }
+.drone-heading > p:last-child { color: var(--drone-muted); font-size: 0.75rem; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.eyebrow { color: var(--drone-gold); font-size: 0.63rem; font-weight: 700; letter-spacing: 0.12em; line-height: 1.2; margin: 0; text-transform: uppercase; }
+.drone-header-actions { display: flex; align-items: center; justify-content: flex-end; gap: 1.2rem; min-width: 0; }
+.back-link { color: var(--drone-muted); font-size: 0.78rem; white-space: nowrap; }
+.back-link:hover, .back-link:focus-visible { color: var(--drone-gold); }
+.project-status { display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.45rem 0.65rem; color: var(--drone-muted); background: rgba(99, 198, 214, 0.06); border: 1px solid rgba(99, 198, 214, 0.2); border-radius: 4px; font-size: 0.72rem; white-space: nowrap; }
+.status-dot, .live-indicator { width: 7px; height: 7px; display: inline-block; border-radius: 50%; background: #36c48b; box-shadow: 0 0 0 3px rgba(54, 196, 139, 0.1); }
+.drone-workspace { min-height: 0; overflow: hidden; display: grid; grid-template-columns: minmax(280px, 320px) minmax(0, 1fr); }
+@media (max-width: 980px) { .drone-header { grid-template-columns: auto 1fr auto; gap: 1rem; padding: 0 1rem; } .drone-heading > p:last-child, .back-link { display: none; } .drone-header-actions { gap: 0.6rem; } }
+@media (max-width: 700px) { .drone-page { overflow: auto; } .drone-shell { height: auto; min-height: 100vh; grid-template-rows: auto auto; } .drone-header { grid-template-columns: 1fr auto; padding: 0.9rem 1rem; } .drone-heading { grid-column: 1 / -1; grid-row: 2; } .drone-header-actions { grid-column: 2; grid-row: 1; } .drone-workspace { overflow: visible; grid-template-columns: 1fr; min-height: auto; } .feature-panel { min-height: auto; border-right: 0; border-bottom: 1px solid var(--drone-border); } .feature-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } .recent-projects { display: none; } .preview-panel { min-height: 600px; } }

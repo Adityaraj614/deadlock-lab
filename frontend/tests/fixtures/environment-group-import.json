@@ -1,0 +1,15 @@
+{
+  "id": "env_group_import",
+  "name": "Grouped Site",
+  "ground": { "width": 100, "depth": 100, "maxAltitude": 120 },
+  "boundaryVisible": true,
+  "gridVisible": true,
+  "objects": [
+    { "id": "object_a", "name": "Building A", "type": "building", "category": "structure", "position": { "x": -8, "y": 6, "z": 0 }, "rotation": { "x": 0, "y": 0, "z": 0 }, "scale": { "x": 1, "y": 1, "z": 1 }, "dimensions": { "width": 12, "height": 12, "depth": 12 }, "visible": true, "properties": {} },
+    { "id": "object_b", "name": "Obstacle B", "type": "box-obstacle", "category": "obstacle", "position": { "x": 8, "y": 2.5, "z": 0 }, "rotation": { "x": 0, "y": 0, "z": 0 }, "scale": { "x": 1, "y": 1, "z": 1 }, "dimensions": { "width": 5, "height": 5, "depth": 5 }, "visible": true, "properties": {} }
+  ],
+  "obstacles": ["object_b"],
+  "restrictedZones": [],
+  "spawnPoints": [],
+  "groups": [{ "id": "group_a", "name": "Grouped Assets", "objectIds": ["object_a", "object_b"], "position": { "x": 0, "y": 0, "z": 0 }, "rotation": { "x": 0, "y": 0, "z": 0 }, "scale": { "x": 1, "y": 1, "z": 1 } }]
+}

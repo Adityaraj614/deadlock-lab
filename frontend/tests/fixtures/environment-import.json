@@ -1,0 +1,11 @@
+{
+  "id": "env_imported",
+  "name": "Imported Site",
+  "ground": { "width": 80, "depth": 90, "maxAltitude": 150 },
+  "boundaryVisible": true,
+  "gridVisible": true,
+  "objects": [],
+  "obstacles": [],
+  "restrictedZones": [],
+  "spawnPoints": []
+}

@@ -1,6 +1,7 @@
 /**
  * Deadlock Lab Frontend - Navigation & Global State
  * Manages homepage module cards, Warehouse Lab page display,
+ * and Drone Lab entry-point navigation,
  * and API connection status across both pages.
  * Note: Connection status is shown only in homepage header;
  * warehouse page manages its own status display.
@@ -66,8 +67,17 @@ function setupCardHandlers() {
         });
     }
 
-    // Other cards - show coming soon modal
-    ['drone', 'hospitality', 'deployment'].forEach(moduleId => {
+    // Drone Lab card - active entry point
+    const droneCard = document.getElementById('drone-card');
+    if (droneCard) {
+        droneCard.addEventListener('click', (e) => {
+            e.preventDefault();
+            navigateToDroneLab();
+        });
+    }
+
+    // Future modules - show coming soon modal
+    ['hospitality', 'deployment'].forEach(moduleId => {
         const card = document.getElementById(`${moduleId}-card`);
         if (card) {
             card.addEventListener('click', (e) => {
@@ -86,6 +96,15 @@ export function navigateToWarehouse() {
     activeModule = MODULES.WAREHOUSE;
     updateActiveModule();
     window.location.href = 'pages/warehouse.html';
+}
+
+/**
+ * Navigate to the Drone Lab entry page.
+ */
+export function navigateToDroneLab() {
+    activeModule = MODULES.DRONE;
+    updateActiveModule();
+    window.location.href = 'pages/drone-lab.html';
 }
 
 /**

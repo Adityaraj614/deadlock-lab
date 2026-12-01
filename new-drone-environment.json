@@ -1,0 +1,45 @@
+{
+  "id": "environment_1",
+  "name": "New Drone Environment",
+  "ground": {
+    "width": 100,
+    "depth": 100,
+    "maxAltitude": 120
+  },
+  "boundaryVisible": true,
+  "gridVisible": true,
+  "groups": [],
+  "objects": [
+    {
+      "id": "object_2",
+      "name": "Building",
+      "type": "building",
+      "category": "structure",
+      "position": {
+        "x": 0.030241440110955864,
+        "y": 6,
+        "z": 0.030241440110984286
+      },
+      "rotation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "scale": {
+        "x": 1,
+        "y": 1,
+        "z": 1
+      },
+      "dimensions": {
+        "width": 12,
+        "height": 12,
+        "depth": 12
+      },
+      "visible": true,
+      "properties": {}
+    }
+  ],
+  "obstacles": [],
+  "restrictedZones": [],
+  "spawnPoints": []
+}
