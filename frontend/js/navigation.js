@@ -76,8 +76,17 @@ function setupCardHandlers() {
         });
     }
 
+    // Hospitality Lab card - active entry point
+    const hospitalityCard = document.getElementById('hospitality-card');
+    if (hospitalityCard) {
+        hospitalityCard.addEventListener('click', (e) => {
+            e.preventDefault();
+            navigateToHospitalityLab();
+        });
+    }
+
     // Future modules - show coming soon modal
-    ['hospitality', 'deployment'].forEach(moduleId => {
+    ['deployment'].forEach(moduleId => {
         const card = document.getElementById(`${moduleId}-card`);
         if (card) {
             card.addEventListener('click', (e) => {
@@ -105,6 +114,15 @@ export function navigateToDroneLab() {
     activeModule = MODULES.DRONE;
     updateActiveModule();
     window.location.href = 'pages/drone-lab.html';
+}
+
+/**
+ * Navigate to the Hospitality Lab workspace.
+ */
+export function navigateToHospitalityLab() {
+    activeModule = MODULES.HOSPITALITY;
+    updateActiveModule();
+    window.location.href = 'pages/hospitality.html';
 }
 
 /**
