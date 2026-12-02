@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { localToWorldPoint, normalizeFormation } from './formation-math.js';
 
 export const FORMATION_PRESETS = [
     { id: 'line', name: 'Line', dimension: '2D' }, { id: 'circle', name: 'Circle', dimension: '2D' },
@@ -53,8 +54,14 @@ export function generateFormation(type, count, spacing = 3) {
 }
 
 export function formationWorldPositions(formation) {
-    const base = generateFormation(formation.type, formation.count, formation.spacing); const euler = new THREE.Euler(formation.rotation.x, formation.rotation.y, formation.rotation.z); const scale = Number(formation.scale) || 1;
-    return base.map((point, index) => { const local = formation.overrides?.[index] ? new THREE.Vector3(...formation.overrides[index]) : point; local.multiplyScalar(scale).applyEuler(euler); return local.add(new THREE.Vector3(formation.position.x, formation.altitude + formation.position.y, formation.position.z)); });
+    const normalized = normalizeFormation(formation);
+    const base = generateFormation(normalized.type, normalized.count, normalized.spacing);
+    return base.map((point, index) => {
+        const override = normalized.overrides?.[index];
+        const local = override ? { x: override[0], y: override[1], z: override[2] } : point;
+        const world = localToWorldPoint(local, normalized);
+        return new THREE.Vector3(world.x, world.y, world.z);
+    });
 }
 
 export function createFormation(type = 'line', count = 8) { return { id: `formation-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, name: FORMATION_PRESETS.find(item => item.id === type)?.name || 'Formation', type, count, spacing: 3, altitude: 12, scale: 1, rotation: { x: 0, y: 0, z: 0 }, position: { x: 0, y: 0, z: 0 }, duration: 5, transition: 3, overrides: {} }; }

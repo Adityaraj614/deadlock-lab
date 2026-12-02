@@ -1,4 +1,5 @@
 import json
+import math
 import os
 import tempfile
 import uuid
@@ -83,6 +84,23 @@ def _save_drone_shows(shows: dict[str, dict]) -> None:
                 pass
 
 
+_DRONE_SHOW_TYPES = {"line", "circle", "grid", "v", "diamond", "arrow", "sphere", "cube", "helix", "pyramid"}
+
+
+def _is_finite_number(value: Any) -> bool:
+    return type(value) in (int, float) and math.isfinite(value)
+
+
+def _validate_vector3(value: Any, label: str) -> None:
+    if value is None:
+        return
+    if not isinstance(value, dict):
+        raise HTTPException(status_code=400, detail=f"{label} must be an object")
+    for axis in ("x", "y", "z"):
+        if axis in value and not _is_finite_number(value[axis]):
+            raise HTTPException(status_code=400, detail=f"{label}.{axis} must be a finite number")
+
+
 def _validate_drone_show(show: Any) -> dict[str, Any]:
     if not isinstance(show, dict):
         raise HTTPException(status_code=400, detail="Show must be an object")
@@ -100,9 +118,31 @@ def _validate_drone_show(show: Any) -> dict[str, Any]:
         identifier = formation.get("id")
         if not isinstance(identifier, str) or not identifier.strip() or identifier in ids:
             raise HTTPException(status_code=400, detail=f"Formation {index + 1} has an invalid or duplicate id")
+        formation_type = formation.get("type")
+        if formation_type is not None and (not isinstance(formation_type, str) or formation_type not in _DRONE_SHOW_TYPES):
+            raise HTTPException(status_code=400, detail=f"Formation {identifier} has an unsupported type")
         count = formation.get("count", formation.get("droneCount"))
         if type(count) is not int or not 1 <= count <= 200:
             raise HTTPException(status_code=400, detail=f"Formation {identifier} drone count must be between 1 and 200")
+        if "spacing" in formation and (not _is_finite_number(formation["spacing"]) or formation["spacing"] < 0.2):
+            raise HTTPException(status_code=400, detail=f"Formation {identifier} spacing must be at least 0.2")
+        if "altitude" in formation and (not _is_finite_number(formation["altitude"]) or formation["altitude"] < 0):
+            raise HTTPException(status_code=400, detail=f"Formation {identifier} altitude must be non-negative")
+        if "scale" in formation and (not _is_finite_number(formation["scale"]) or formation["scale"] < 0.1):
+            raise HTTPException(status_code=400, detail=f"Formation {identifier} scale must be at least 0.1")
+        if "rotation" in formation:
+            _validate_vector3(formation["rotation"], f"Formation {identifier} rotation")
+        if "position" in formation:
+            _validate_vector3(formation["position"], f"Formation {identifier} position")
+        if "overrides" in formation:
+            overrides = formation["overrides"]
+            if not isinstance(overrides, dict):
+                raise HTTPException(status_code=400, detail=f"Formation {identifier} overrides must be an object")
+            for key, coords in overrides.items():
+                if not isinstance(key, str) or not key.isdigit() or not 0 <= int(key) < count:
+                    raise HTTPException(status_code=400, detail=f"Formation {identifier} override '{key}' is out of range")
+                if not isinstance(coords, list) or len(coords) != 3 or not all(_is_finite_number(v) for v in coords):
+                    raise HTTPException(status_code=400, detail=f"Formation {identifier} override '{key}' must be 3 finite numbers")
         ids.add(identifier)
         normalized.append(formation)
     for index, transition in enumerate(transitions):
@@ -110,9 +150,17 @@ def _validate_drone_show(show: Any) -> dict[str, Any]:
             raise HTTPException(status_code=400, detail=f"Transition {index + 1} does not reference adjacent formations")
         for field in ("duration", "holdDuration"):
             value = transition.get(field, 0)
-            if type(value) not in (int, float) or value < 0:
+            if not _is_finite_number(value) or value < 0:
                 raise HTTPException(status_code=400, detail=f"Transition {field} must be non-negative")
     return {"formations": normalized, "transitions": transitions}
+
+
+def _coerce_description(value: Any, fallback: str = "") -> str:
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        return value
+    raise HTTPException(status_code=400, detail="Show description must be a string")
 
 
 def _drone_show_record(show_id: str, name: str, description: str, sequence: dict) -> dict[str, Any]:
@@ -172,7 +220,7 @@ def _list_custom_scenario_names() -> list[str]:
 
 @app.get("/api/drone-shows", tags=["drone-show"])
 def list_drone_shows() -> dict[str, list[dict[str, Any]]]:
-    return {"shows": [{k: value[k] for k in ("id", "name", "description")} for value in _load_drone_shows().values()]}
+    return {"shows": [{"id": value["id"], "name": value["name"], "description": value.get("description") or ""} for value in _load_drone_shows().values()]}
 
 
 @app.get("/api/drone-shows/{show_id}", tags=["drone-show"])
@@ -190,8 +238,9 @@ def create_drone_show(payload: dict = Body(...)) -> dict[str, Any]:
     if not isinstance(name, str) or not name.strip():
         raise HTTPException(status_code=400, detail="Show name must be a non-empty string")
     sequence = _validate_drone_show(payload.get("show", payload))
+    description = _coerce_description(payload.get("description", ""))
     show_id = uuid.uuid4().hex
-    record = _drone_show_record(show_id, name, str(payload.get("description", "")), sequence)
+    record = _drone_show_record(show_id, name, description, sequence)
     shows[show_id] = record
     _save_drone_shows(shows)
     return record
@@ -206,7 +255,9 @@ def update_drone_show(show_id: str, payload: dict = Body(...)) -> dict[str, Any]
     if not isinstance(name, str) or not name.strip():
         raise HTTPException(status_code=400, detail="Show name must be a non-empty string")
     sequence = _validate_drone_show(payload.get("show", payload))
-    record = _drone_show_record(show_id, name, str(payload.get("description", shows[show_id].get("description", ""))), sequence)
+    raw_description = payload["description"] if "description" in payload else shows[show_id].get("description", "")
+    description = _coerce_description(raw_description)
+    record = _drone_show_record(show_id, name, description, sequence)
     shows[show_id] = record
     _save_drone_shows(shows)
     return record

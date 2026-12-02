@@ -13,6 +13,10 @@ export class SceneManager {
         this.scene.fog = new THREE.Fog(0x0d1518, 32, 100);
         this.cameraManager = new CameraManager(container.clientWidth / Math.max(container.clientHeight, 1));
         this.controls = createControls(this.cameraManager.camera, renderer.domElement, this.cameraManager.currentTarget);
+        this.cameraTransition = false;
+        this.controls.addEventListener('start', () => {
+            this.cameraTransition = false;
+        });
         this.environment = new EnvironmentManager(this.scene);
         this.drones = new DroneManager(this.scene);
         this.startTime = performance.now();
@@ -30,7 +34,9 @@ export class SceneManager {
     }
 
     setFeature(featureId) {
+        this.cameraManager.currentTarget.copy(this.controls.target);
         this.cameraManager.setView(featureId);
+        this.cameraTransition = true;
         this.drones.setFormation(featureId);
         this.environment.setFeature(featureId);
     }
@@ -41,8 +47,16 @@ export class SceneManager {
 
     render() {
         const elapsed = (performance.now() - this.startTime) / 1000;
-        this.cameraManager.update();
-        this.controls.target.lerp(this.cameraManager.targetDestination, 0.055);
+        if (this.cameraTransition) {
+            this.cameraManager.update();
+            this.controls.target.copy(this.cameraManager.currentTarget);
+            if (
+                this.cameraManager.camera.position.distanceToSquared(this.cameraManager.destination) < 0.04
+                && this.cameraManager.currentTarget.distanceToSquared(this.cameraManager.targetDestination) < 0.04
+            ) {
+                this.cameraTransition = false;
+            }
+        }
         this.controls.update();
         this.drones.update(elapsed);
         this.renderer.render(this.scene, this.cameraManager.camera);

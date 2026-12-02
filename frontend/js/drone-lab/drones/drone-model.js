@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 
-export function createDroneModel({ color = 0x63c6d6 } = {}) {
+export function createDroneModel({ color = 0x63c6d6, includeLight = true } = {}) {
     const drone = new THREE.Group();
     const bodyMaterial = new THREE.MeshStandardMaterial({ color: 0x242b2e, metalness: 0.75, roughness: 0.28 });
+    bodyMaterial.userData.baseEmissive = 0x000000;
     const accentMaterial = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.75, metalness: 0.3, roughness: 0.3 });
+    accentMaterial.userData.baseEmissive = color;
     const body = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.25, 0.7), bodyMaterial);
     drone.add(body);
 
@@ -19,10 +21,14 @@ export function createDroneModel({ color = 0x63c6d6 } = {}) {
         drone.add(rotor);
     });
 
-    const beacon = new THREE.PointLight(color, 0.7, 3);
-    beacon.position.y = 0.28;
-    drone.add(beacon);
-    drone.userData.disposable = [bodyGeometry(body), armGeometry, rotorGeometry, bodyMaterial, accentMaterial];
+    const disposable = [bodyGeometry(body), armGeometry, rotorGeometry, bodyMaterial, accentMaterial];
+    if (includeLight) {
+        const beacon = new THREE.PointLight(color, 0.7, 3);
+        beacon.position.y = 0.28;
+        drone.add(beacon);
+        disposable.push(beacon);
+    }
+    drone.userData.disposable = disposable;
     return drone;
 }
 

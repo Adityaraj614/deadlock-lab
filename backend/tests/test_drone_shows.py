@@ -39,3 +39,23 @@ def test_drone_show_validation_rejects_invalid_transition(tmp_path, monkeypatch)
     invalid["transitions"][0]["toId"] = "missing"
     response = TestClient(app).post("/api/drone-shows", json={"name": "Bad", "show": invalid})
     assert response.status_code == 400
+
+
+def test_drone_show_handles_null_description_and_invalid_formation_fields(tmp_path, monkeypatch):
+    monkeypatch.setattr(api_main, "_DRONE_SHOWS_PATH", tmp_path / "shows.json")
+    client = TestClient(app)
+    created = client.post("/api/drone-shows", json={"name": "NullDesc", "description": None, "show": sequence()})
+    assert created.status_code == 200
+    assert created.json()["description"] == ""
+
+    bad_type = sequence()
+    bad_type["formations"][0]["type"] = "bogus"
+    assert client.post("/api/drone-shows", json={"name": "BadType", "show": bad_type}).status_code == 400
+
+    bad_override = sequence()
+    bad_override["formations"][0]["overrides"] = {"99": [1, 2, 3]}
+    assert client.post("/api/drone-shows", json={"name": "BadOverride", "show": bad_override}).status_code == 400
+
+    bad_scale = sequence()
+    bad_scale["formations"][0]["scale"] = 0
+    assert client.post("/api/drone-shows", json={"name": "BadScale", "show": bad_scale}).status_code == 400
