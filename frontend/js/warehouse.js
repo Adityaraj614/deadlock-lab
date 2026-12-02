@@ -776,19 +776,19 @@ document.addEventListener('DOMContentLoaded', () => {
 function showView(view) {
     const experiments = view === 'experiments';
     const scenarioBuilder = view === 'scenario-builder';
-    const learning = view === 'learning';
-    const workspaceView = experiments || scenarioBuilder || learning;
+    const algorithms = view === 'algorithms' || view === 'learning';
+    const workspaceView = experiments || scenarioBuilder || algorithms;
     document.getElementById('simulation-view')?.classList.toggle('hidden', workspaceView);
     document.getElementById('experiments-view')?.classList.toggle('hidden', !experiments);
-    document.getElementById('learning-view')?.classList.toggle('hidden', !learning);
+    document.getElementById('algorithms-view')?.classList.toggle('hidden', !algorithms);
     document.getElementById('scenario-builder-view')?.classList.toggle('hidden', !scenarioBuilder);
     document.querySelector('.side-panel')?.classList.toggle('hidden', workspaceView);
     document.querySelectorAll('.nav-item[data-view]').forEach(item => {
-        item.classList.toggle('active', item.dataset.view === view);
+        item.classList.toggle('active', item.dataset.view === (algorithms ? 'algorithms' : view));
     });
     const status = document.getElementById('info-status-text');
     if (!workspaceView && status) status.innerHTML = '<p>Simulation stopped</p>';
-    if (learning) {
+    if (algorithms) {
         refreshRlModels().catch(() => {});
         pollRlTrainingStatus().catch(() => {});
     }
@@ -851,7 +851,7 @@ async function handleLoadScenario() {
     const name = selectedScenario();
     if (!name) return;
     if (selectedStrategy() === 'rl' && !selectedRlModelId()) {
-        addEvent('Error: No RL model available. Train or select a model in Learning first.');
+        addEvent('Error: No RL model available. Train or select a model in Algorithms & Learning first.');
         return;
     }
     await request(async () => loadScenario(name, selectedStrategy(), 100, selectedRlModelId()), 'Scenario loaded');
@@ -860,7 +860,7 @@ async function handleLoadScenario() {
 async function handleRunSimulation() {
     stopReplayPlayback();
     if (selectedStrategy() === 'rl' && !selectedRlModelId()) {
-        addEvent('Error: No RL model selected. Train or select a model in Learning first.');
+        addEvent('Error: No RL model selected. Train or select a model in Algorithms & Learning first.');
         return;
     }
     await request(async () => simulateRun(100, selectedStrategy(), selectedRlModelId()), 'Simulation run completed');
@@ -869,7 +869,7 @@ async function handleRunSimulation() {
 async function handleStepSimulation() {
     stopReplayPlayback();
     if (selectedStrategy() === 'rl' && !selectedRlModelId()) {
-        addEvent('Error: No RL model selected. Train or select a model in Learning first.');
+        addEvent('Error: No RL model selected. Train or select a model in Algorithms & Learning first.');
         return;
     }
     await request(async () => simulateStep([], selectedStrategy(), selectedRlModelId()), 'Simulation stepped');
@@ -1304,6 +1304,17 @@ function updateDeviceBadge(data) {
     }
 }
 
+function escapeHtml(value) {
+    return String(value ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#39;');
+}
+
+let lastEvalData = null;
+
 async function refreshRlModels() {
     const data = await listRlModels();
     const models = data.models || [];
@@ -1335,6 +1346,11 @@ async function refreshRlModels() {
         badge.textContent = loadedId ? `Loaded: ${loadedId}` : 'No model loaded';
     }
 
+    const loadedModel = models.find(m => m.model_id === loadedId);
+    if (!lastEvalData && loadedModel?.eval_summary && Object.keys(loadedModel.eval_summary?.scenarios || {}).length) {
+        renderRlEvalTable(loadedModel.eval_summary);
+    }
+
     const listEl = document.getElementById('rl-models-list');
     if (listEl) {
         if (!models.length) {
@@ -1343,17 +1359,25 @@ async function refreshRlModels() {
             listEl.innerHTML = models.map(model => {
                 const isLoaded = model.model_id === loadedId;
                 const evalComp = model.eval_summary?.overall?.avg_completion_rate;
-                const evalText = evalComp !== undefined ? ` · eval ${evalComp}%` : '';
+                const evalText = evalComp !== undefined ? ` · Eval ${evalComp}%` : '';
                 const devText = model.device ? ` · ${String(model.device).toUpperCase()}` : '';
+                const stepsText = model.total_timesteps ? ` · ${Number(model.total_timesteps).toLocaleString()} steps` : '';
+                const safeId = escapeHtml(model.model_id);
+                const safeName = escapeHtml(model.model_name || model.model_id);
+                const safeScenario = escapeHtml(model.scenario_name || 'mixed');
                 return `<div class="rl-model-item ${isLoaded ? 'is-loaded' : ''}">
                     <div class="rl-model-meta">
-                        <strong>${model.model_name || model.model_id}${isLoaded ? ' (Active)' : ''}</strong>
-                        <small>${model.scenario_name || 'mixed'} · ep ${model.episode ?? 0}${devText}${evalText}</small>
+                        <div class="rl-model-title-row">
+                            <strong>${safeName}</strong>
+                            ${isLoaded ? '<span class="rl-active-pill">Active</span>' : ''}
+                        </div>
+                        <small>${safeScenario} · ep ${model.episode ?? 0}${stepsText}${devText}${evalText}</small>
                     </div>
                     <div class="rl-model-actions">
-                        <button class="btn-action" type="button" data-rl-load="${model.model_id}">Load</button>
-                        <button class="btn-action" type="button" data-rl-use="${model.model_id}">Simulate</button>
-                        <button class="btn-action" type="button" data-rl-delete="${model.model_id}">Del</button>
+                        <button class="btn-action" type="button" data-rl-load="${safeId}">Load</button>
+                        <button class="btn-action" type="button" data-rl-use="${safeId}">Simulate</button>
+                        <button class="btn-action" type="button" data-rl-eval="${safeId}">Eval</button>
+                        <button class="btn-action" type="button" data-rl-delete="${safeId}">Del</button>
                     </div>
                 </div>`;
             }).join('');
@@ -1366,7 +1390,7 @@ async function refreshRlModels() {
                         const res = await loadRlModel(modelId);
                         await refreshRlModels();
                         setRlModelFeedback(`Loaded checkpoint '${modelId}'.`, false);
-                        if (res.model?.eval_summary && Object.keys(res.model.eval_summary).length) {
+                        if (res.model?.eval_summary && Object.keys(res.model.eval_summary?.scenarios || {}).length) {
                             renderRlEvalTable(res.model.eval_summary);
                         }
                     } catch (error) {
@@ -1392,6 +1416,21 @@ async function refreshRlModels() {
                         await handleLoadScenario();
                     } catch (error) {
                         setRlModelFeedback(`Failed to load '${modelId}' into simulation: ${error.message}`, true);
+                    } finally {
+                        btn.disabled = false;
+                    }
+                });
+            });
+            listEl.querySelectorAll('[data-rl-eval]').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    const modelId = btn.dataset.rlEval;
+                    btn.disabled = true;
+                    try {
+                        await loadRlModel(modelId);
+                        await refreshRlModels();
+                        await evaluateSelectedRlModel(modelId);
+                    } catch (error) {
+                        setRlModelFeedback(`Failed to evaluate '${modelId}': ${error.message}`, true);
                     } finally {
                         btn.disabled = false;
                     }
@@ -1545,17 +1584,23 @@ function renderRlTrainingStatus(status) {
     if (trainBtn) trainBtn.disabled = isRunning;
     if (stopBtn) stopBtn.disabled = !isRunning;
 
+    const pct = Number(status.progress_pct || 0);
     const bar = document.getElementById('rl-progress-bar');
     if (bar && !isRunning) {
         bar.classList.remove('is-running');
-        bar.style.width = `${status.progress_pct || 0}%`;
+        bar.style.width = `${pct}%`;
     } else if (bar && isRunning) {
-        bar.style.width = `${Math.max(4, status.progress_pct || 0)}%`;
+        bar.style.width = `${Math.max(4, pct)}%`;
     }
+
+    const pctPill = document.getElementById('rl-progress-pct');
+    if (pctPill) pctPill.textContent = `${Math.round(pct)}% Complete`;
+    const tsPill = document.getElementById('rl-stat-timesteps');
+    if (tsPill) tsPill.textContent = `${Number(status.total_timesteps || 0).toLocaleString()} timesteps`;
 
     const devLabel = String(status.device || 'cpu').toUpperCase();
     if (status.status === 'running') {
-        setRlProgress(`Training '${status.model_name}' on ${status.scenario_name} [${devLabel}]: episode ${status.current_episode}/${status.total_episodes} (${status.progress_pct}%)`, true);
+        setRlProgress(`Training '${status.model_name}' on ${status.scenario_name} [${devLabel}]: episode ${status.current_episode}/${status.total_episodes} (${pct}%)`, true);
     } else if (status.status === 'completed') {
         const bestNote = status.best_episode ? ` · best ep ${status.best_episode}` : '';
         setRlProgress(`Training complete for '${status.model_name}' on ${devLabel} (${status.total_timesteps} timesteps, ${Number(status.elapsed_sec || 0).toFixed(1)}s${bestNote}).`, false);
@@ -1566,8 +1611,8 @@ function renderRlTrainingStatus(status) {
     }
 
     const latest = status.latest_episode;
-    if (latest) {
-        const map = {
+    const statsMap = latest
+        ? {
             'rl-stat-episode': `${status.current_episode}/${status.total_episodes}`,
             'rl-stat-completion': `${latest.completion_rate ?? 0}%`,
             'rl-stat-reward': `${Number(latest.episode_reward ?? 0).toFixed(2)}`,
@@ -1578,85 +1623,272 @@ function renderRlTrainingStatus(status) {
             'rl-stat-vloss': `${Number(latest.value_loss ?? 0).toFixed(3)}`,
             'rl-stat-entropy': `${Number(latest.entropy ?? 0).toFixed(3)}`,
             'rl-stat-elapsed': `${Number(status.elapsed_sec ?? latest.elapsed_sec ?? 0).toFixed(1)}s`,
+        }
+        : {
+            'rl-stat-episode': `${status.current_episode ?? 0}/${status.total_episodes ?? 0}`,
+            'rl-stat-completion': '0%',
+            'rl-stat-reward': '0.0',
+            'rl-stat-steps': '0',
+            'rl-stat-collisions': '0',
+            'rl-stat-deadlocks': '0',
+            'rl-stat-ploss': '0.000',
+            'rl-stat-vloss': '0.000',
+            'rl-stat-entropy': '0.000',
+            'rl-stat-elapsed': `${Number(status.elapsed_sec ?? 0).toFixed(1)}s`,
         };
-        Object.entries(map).forEach(([id, val]) => {
-            const el = document.getElementById(id);
-            if (el) el.textContent = val;
-        });
-    }
+    Object.entries(statsMap).forEach(([id, val]) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = val;
+    });
 
-    renderRlTrainingChart(status.history || []);
-    if (status.eval_summary) {
+    renderRlAnalytics(status);
+    if (status.eval_summary && Object.keys(status.eval_summary?.scenarios || {}).length) {
         renderRlEvalTable(status.eval_summary);
     }
 }
 
-function buildSvgPolyline(vals, minVal, maxVal, width, height, pad) {
+function buildChartPolyline(vals, minVal, maxVal, padLeft, plotW, padTop, plotH) {
     const span = Math.max(maxVal - minVal, 1e-6);
     return vals.map((v, i) => {
-        const x = pad + (vals.length === 1 ? (width - 2 * pad) / 2 : (i / (vals.length - 1)) * (width - 2 * pad));
-        const y = height - pad - ((v - minVal) / span) * (height - 2 * pad);
+        const x = padLeft + (vals.length === 1 ? plotW / 2 : (i / (vals.length - 1)) * plotW);
+        const y = padTop + plotH - ((v - minVal) / span) * plotH;
         return `${x.toFixed(1)},${y.toFixed(1)}`;
     }).join(' ');
 }
 
-function renderRlTrainingChart(history) {
-    const container = document.getElementById('rl-training-chart');
-    const lossContainer = document.getElementById('rl-loss-chart');
+function computeMovingAverage(vals, windowSize) {
+    return vals.map((_, idx) => {
+        const start = Math.max(0, idx - windowSize + 1);
+        const slice = vals.slice(start, idx + 1);
+        return slice.reduce((acc, v) => acc + v, 0) / slice.length;
+    });
+}
+
+function renderMetricSvgChart(containerId, metaId, history, options) {
+    const container = document.getElementById(containerId);
+    const metaEl = document.getElementById(metaId);
     if (!container) return;
-    if (!history.length) {
-        container.innerHTML = '<div class="chart-empty">Start training to visualize episode rewards and completion rate.</div>';
-        if (lossContainer) lossContainer.innerHTML = '';
+
+    const vals = history.map(h => Number(options.accessor(h) ?? 0));
+    if (!vals.length) {
+        container.innerHTML = '';
+        if (metaEl) metaEl.textContent = '—';
         return;
     }
 
+    const decimals = options.decimals ?? 2;
+    const unit = options.unit ?? '';
+    const latest = vals[vals.length - 1];
+    const minObserved = Math.min(...vals);
+    const maxObserved = Math.max(...vals);
+
+    let minVal = options.fixedMin !== undefined ? options.fixedMin : minObserved;
+    let maxVal = options.fixedMax !== undefined ? options.fixedMax : maxObserved;
+    if (Math.abs(maxVal - minVal) < 1e-6) {
+        minVal = options.fixedMin !== undefined ? options.fixedMin : minVal - 1;
+        maxVal = options.fixedMax !== undefined ? options.fixedMax : maxVal + 1;
+    }
+
     const width = 460;
-    const height = 150;
-    const pad = 18;
-    const rewards = history.map(h => Number(h.episode_reward ?? 0));
-    const comps = history.map(h => Number(h.completion_rate ?? 0));
-    const minR = Math.min(...rewards, -10);
-    const maxR = Math.max(...rewards, 10);
+    const height = 176;
+    const padLeft = 50;
+    const padRight = 14;
+    const padTop = 14;
+    const padBottom = 24;
+    const plotW = width - padLeft - padRight;
+    const plotH = height - padTop - padBottom;
 
-    const rewardPts = buildSvgPolyline(rewards, minR, maxR, width, height, pad);
-    const compPts = buildSvgPolyline(comps, 0, 100, width, height, pad);
+    const midVal = (minVal + maxVal) / 2;
+    const yTop = padTop;
+    const yMid = padTop + plotH / 2;
+    const yBot = padTop + plotH;
+
+    const rawPts = buildChartPolyline(vals, minVal, maxVal, padLeft, plotW, padTop, plotH);
+    const showMa = Boolean(options.showMovingAvg && vals.length >= 4);
+    const maWindow = Math.min(10, Math.max(3, Math.floor(vals.length / 4)));
+    const maVals = showMa ? computeMovingAverage(vals, maWindow) : [];
+    const maPts = showMa ? buildChartPolyline(maVals, minVal, maxVal, padLeft, plotW, padTop, plotH) : '';
+
+    const lastX = padLeft + (vals.length === 1 ? plotW / 2 : plotW);
+    const lastVal = showMa ? maVals[maVals.length - 1] : latest;
+    const span = Math.max(maxVal - minVal, 1e-6);
+    const lastY = padTop + plotH - ((lastVal - minVal) / span) * plotH;
+
+    let zeroLine = '';
+    if (options.showZeroLine && minVal < 0 && maxVal > 0) {
+        const yZero = padTop + plotH - ((0 - minVal) / span) * plotH;
+        zeroLine = `<line x1="${padLeft}" y1="${yZero.toFixed(1)}" x2="${width - padRight}" y2="${yZero.toFixed(1)}" stroke="#454545" stroke-dasharray="3,3" stroke-width="1"/>`;
+    }
+
+    const epStart = history[0]?.episode ?? 1;
+    const epEnd = history[history.length - 1]?.episode ?? history.length;
+    const epMid = history[Math.floor((history.length - 1) / 2)]?.episode ?? Math.ceil(history.length / 2);
+
+    if (metaEl) {
+        if (options.metaFormatter) {
+            metaEl.textContent = options.metaFormatter(vals, latest, minObserved, maxObserved);
+        } else {
+            metaEl.textContent = `Latest: ${latest.toFixed(decimals)}${unit} · Range: ${minObserved.toFixed(decimals)} to ${maxObserved.toFixed(decimals)}${unit}`;
+        }
+    }
+
     container.innerHTML = `
-        <svg viewBox="0 0 ${width} ${height}" aria-label="PPO Training Curve">
-            <line x1="${pad}" y1="${height - pad}" x2="${width - pad}" y2="${height - pad}" stroke="#303030" stroke-width="1"/>
-            <line x1="${pad}" y1="${pad}" x2="${pad}" y2="${height - pad}" stroke="#303030" stroke-width="1"/>
-            <polyline fill="none" stroke="#10b981" stroke-width="2" points="${compPts}" />
-            <polyline fill="none" stroke="#d4ad62" stroke-width="2" points="${rewardPts}" />
+        <svg viewBox="0 0 ${width} ${height}" aria-label="${escapeHtml(options.label)}">
+            <line x1="${padLeft}" y1="${yTop}" x2="${width - padRight}" y2="${yTop}" stroke="#242424" stroke-width="1"/>
+            <line x1="${padLeft}" y1="${yMid.toFixed(1)}" x2="${width - padRight}" y2="${yMid.toFixed(1)}" stroke="#242424" stroke-dasharray="2,3" stroke-width="1"/>
+            <line x1="${padLeft}" y1="${yBot}" x2="${width - padRight}" y2="${yBot}" stroke="#353535" stroke-width="1"/>
+            <line x1="${padLeft}" y1="${yTop}" x2="${padLeft}" y2="${yBot}" stroke="#353535" stroke-width="1"/>
+            ${zeroLine}
+            <text x="${padLeft - 6}" y="${yTop + 4}" text-anchor="end" fill="#8e8e8e" font-size="10">${maxVal.toFixed(decimals)}${unit}</text>
+            <text x="${padLeft - 6}" y="${(yMid + 3).toFixed(1)}" text-anchor="end" fill="#777777" font-size="10">${midVal.toFixed(decimals)}${unit}</text>
+            <text x="${padLeft - 6}" y="${yBot}" text-anchor="end" fill="#8e8e8e" font-size="10">${minVal.toFixed(decimals)}${unit}</text>
+            <text x="${padLeft}" y="${height - 6}" text-anchor="start" fill="#8e8e8e" font-size="10">Ep ${epStart}</text>
+            ${history.length >= 4 ? `<text x="${(padLeft + plotW / 2).toFixed(1)}" y="${height - 6}" text-anchor="middle" fill="#777777" font-size="10">Ep ${epMid}</text>` : ''}
+            <text x="${width - padRight}" y="${height - 6}" text-anchor="end" fill="#8e8e8e" font-size="10">Ep ${epEnd}</text>
+            <polyline fill="none" stroke="${options.color}" stroke-opacity="${showMa ? '0.38' : '1'}" stroke-width="${showMa ? '1.5' : '2.1'}" points="${rawPts}" />
+            ${showMa ? `<polyline fill="none" stroke="${options.color}" stroke-width="2.3" points="${maPts}" />` : ''}
+            <circle cx="${lastX.toFixed(1)}" cy="${lastY.toFixed(1)}" r="3.2" fill="${options.color}" />
         </svg>
-        <div style="display:flex;gap:1rem;font-size:0.68rem;color:#999999;margin-top:0.2rem;">
-            <span style="color:#d4ad62;">● Episode Reward (${minR.toFixed(1)} to ${maxR.toFixed(1)})</span>
-            <span style="color:#10b981;">● Completion Rate (0% to 100%)</span>
-        </div>
+        ${showMa ? `<div class="rl-chart-legend"><span style="color:${options.color};">— Episode value</span><span>— ${maWindow}-ep moving avg</span></div>` : ''}
     `;
+}
 
-    if (lossContainer) {
-        const vLosses = history.map(h => Number(h.value_loss ?? 0));
-        const epLens = history.map(h => Number(h.episode_length ?? h.steps ?? 0));
-        const maxV = Math.max(...vLosses, 1);
-        const maxL = Math.max(...epLens, 10);
-        const vPts = buildSvgPolyline(vLosses, 0, maxV, width, height, pad);
-        const lPts = buildSvgPolyline(epLens, 0, maxL, width, height, pad);
-        lossContainer.innerHTML = `
-            <svg viewBox="0 0 ${width} ${height}" aria-label="PPO Value Loss and Episode Length">
-                <line x1="${pad}" y1="${height - pad}" x2="${width - pad}" y2="${height - pad}" stroke="#303030" stroke-width="1"/>
-                <line x1="${pad}" y1="${pad}" x2="${pad}" y2="${height - pad}" stroke="#303030" stroke-width="1"/>
-                <polyline fill="none" stroke="#60a5fa" stroke-width="2" points="${lPts}" />
-                <polyline fill="none" stroke="#f59e0b" stroke-width="2" points="${vPts}" />
-            </svg>
-            <div style="display:flex;gap:1rem;font-size:0.68rem;color:#999999;margin-top:0.2rem;">
-                <span style="color:#f59e0b;">● Value Loss (0 to ${maxV.toFixed(2)})</span>
-                <span style="color:#60a5fa;">● Episode Length (0 to ${maxL} steps)</span>
+function renderRlProgressSummaryCard(status, history) {
+    const container = document.getElementById('rl-chart-progress');
+    const metaEl = document.getElementById('rl-chart-progress-meta');
+    if (!container) return;
+
+    const currentEp = Number(status.current_episode ?? history.length ?? 0);
+    const totalEp = Number(status.total_episodes ?? history.length ?? 0);
+    const pct = Math.min(100, Math.max(0, Number(status.progress_pct ?? (totalEp ? (currentEp / totalEp) * 100 : 0))));
+    const latest = history[history.length - 1] || status.latest_episode || {};
+
+    if (metaEl) {
+        metaEl.textContent = `${currentEp}/${totalEp} ep (${Math.round(pct)}%)`;
+    }
+
+    let trendMarkup = '<div class="rl-trend-note">Complete at least 2 episodes to compare early vs. recent training improvement.</div>';
+    if (history.length >= 2) {
+        const win = Math.max(1, Math.min(10, Math.floor(history.length / 2)));
+        const early = history.slice(0, win);
+        const recent = history.slice(-win);
+        const avg = (arr, fn) => arr.reduce((sum, item) => sum + Number(fn(item) ?? 0), 0) / arr.length;
+        const earlyRew = avg(early, h => h.episode_reward);
+        const recentRew = avg(recent, h => h.episode_reward);
+        const rewDelta = recentRew - earlyRew;
+        const earlyComp = avg(early, h => h.completion_rate);
+        const recentComp = avg(recent, h => h.completion_rate);
+        const compDelta = recentComp - earlyComp;
+        const rewSign = rewDelta >= 0 ? '+' : '';
+        const compSign = compDelta >= 0 ? '+' : '';
+        trendMarkup = `
+            <div class="rl-trend-grid">
+                <div class="rl-trend-item">
+                    <small>Reward Trend (First ${win} vs Last ${win} ep)</small>
+                    <strong class="${rewDelta >= 0 ? 'trend-pos' : 'trend-neg'}">${earlyRew.toFixed(1)} → ${recentRew.toFixed(1)} (${rewSign}${rewDelta.toFixed(1)})</strong>
+                </div>
+                <div class="rl-trend-item">
+                    <small>Completion Trend (First ${win} vs Last ${win} ep)</small>
+                    <strong class="${compDelta >= 0 ? 'trend-pos' : 'trend-neg'}">${earlyComp.toFixed(1)}% → ${recentComp.toFixed(1)}% (${compSign}${compDelta.toFixed(1)}%)</strong>
+                </div>
             </div>
         `;
     }
+
+    container.innerHTML = `
+        <div class="rl-progress-card-body">
+            <div class="rl-progress-mini-track">
+                <div class="rl-progress-mini-fill" style="width:${pct.toFixed(1)}%"></div>
+            </div>
+            <dl class="rl-progress-kv">
+                <div><dt>Episodes</dt><dd>${currentEp} / ${totalEp}</dd></div>
+                <div><dt>Timesteps</dt><dd>${Number(status.total_timesteps || latest.total_timesteps || 0).toLocaleString()}</dd></div>
+                <div><dt>Best Episode</dt><dd>${status.best_episode ? `Ep ${status.best_episode}` : '—'}</dd></div>
+                <div><dt>Latest Entropy</dt><dd>${Number(latest.entropy ?? 0).toFixed(3)}</dd></div>
+                <div><dt>Latest Collisions</dt><dd>${latest.collisions ?? 0}</dd></div>
+                <div><dt>Latest Deadlocks</dt><dd>${latest.deadlocks ?? 0}</dd></div>
+            </dl>
+            ${trendMarkup}
+        </div>
+    `;
 }
 
-async function handleEvaluateRl() {
-    const modelId = selectedRlModelId();
+function renderRlAnalytics(status) {
+    const history = status?.history || [];
+    const emptyEl = document.getElementById('rl-analytics-empty');
+    const gridEl = document.getElementById('rl-analytics-grid');
+    if (!emptyEl || !gridEl) return;
+
+    if (!history.length) {
+        emptyEl.classList.remove('hidden');
+        gridEl.classList.add('hidden');
+        return;
+    }
+
+    emptyEl.classList.add('hidden');
+    gridEl.classList.remove('hidden');
+
+    renderMetricSvgChart('rl-chart-reward', 'rl-chart-reward-meta', history, {
+        label: 'Episode Reward Curve',
+        accessor: h => h.episode_reward,
+        color: '#d4ad62',
+        decimals: 1,
+        showMovingAvg: true,
+        showZeroLine: true,
+        metaFormatter: (vals, latest, _min, max) => `Latest: ${latest.toFixed(1)} · Best: ${max.toFixed(1)}`,
+    });
+
+    renderMetricSvgChart('rl-chart-completion', 'rl-chart-completion-meta', history, {
+        label: 'Task Completion Rate Over Time',
+        accessor: h => h.completion_rate,
+        color: '#10b981',
+        fixedMin: 0,
+        fixedMax: 100,
+        unit: '%',
+        decimals: 0,
+        showMovingAvg: true,
+        metaFormatter: (vals, latest) => {
+            const tail = vals.slice(-Math.min(5, vals.length));
+            const tailAvg = tail.reduce((a, b) => a + b, 0) / tail.length;
+            return `Latest: ${latest.toFixed(0)}% · Last ${tail.length} Avg: ${tailAvg.toFixed(1)}%`;
+        },
+    });
+
+    renderMetricSvgChart('rl-chart-ploss', 'rl-chart-ploss-meta', history, {
+        label: 'Policy Loss',
+        accessor: h => h.policy_loss,
+        color: '#60a5fa',
+        decimals: 4,
+        showMovingAvg: false,
+        showZeroLine: true,
+    });
+
+    renderMetricSvgChart('rl-chart-vloss', 'rl-chart-vloss-meta', history, {
+        label: 'Value Loss',
+        accessor: h => h.value_loss,
+        color: '#f59e0b',
+        fixedMin: 0,
+        decimals: 2,
+        showMovingAvg: true,
+    });
+
+    renderMetricSvgChart('rl-chart-length', 'rl-chart-length-meta', history, {
+        label: 'Episode Length',
+        accessor: h => h.episode_length ?? h.steps,
+        color: '#a78bfa',
+        fixedMin: 0,
+        decimals: 0,
+        showMovingAvg: true,
+        metaFormatter: (vals, latest) => {
+            const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+            return `Latest: ${Math.round(latest)} steps · Avg: ${avg.toFixed(1)} steps`;
+        },
+    });
+
+    renderRlProgressSummaryCard(status, history);
+}
+
+async function evaluateSelectedRlModel(modelId = selectedRlModelId()) {
     const evalBtn = document.getElementById('rl-eval-btn');
     if (evalBtn) evalBtn.disabled = true;
     setRlProgress('Evaluating RL policy across warehouse scenarios...', true);
@@ -1664,37 +1896,114 @@ async function handleEvaluateRl() {
         const res = await evaluateRlPolicy({ model_id: modelId, episodes_per_scenario: 1, max_steps: 100 });
         renderRlEvalTable(res);
         setRlProgress(`Evaluation complete for '${res.model_id}': avg completion ${res.overall?.avg_completion_rate ?? 0}%.`, false);
+        setRlModelFeedback(`Evaluated '${res.model_id}' (${res.overall?.avg_completion_rate ?? 0}% avg completion).`, false);
     } catch (error) {
         setRlProgress(`Evaluation failed: ${error.message}`, false, true);
+        setRlModelFeedback(`Evaluation failed: ${error.message}`, true);
     } finally {
         if (evalBtn) evalBtn.disabled = false;
     }
 }
 
+async function handleEvaluateRl() {
+    await evaluateSelectedRlModel(selectedRlModelId());
+}
+
 function renderRlEvalTable(evalData) {
+    lastEvalData = evalData;
     const tbody = document.querySelector('#rl-eval-table tbody');
     const overallBadge = document.getElementById('rl-eval-overall-badge');
-    if (overallBadge && evalData?.overall) {
-        overallBadge.textContent = `Overall: ${evalData.overall.avg_completion_rate ?? 0}% · ${evalData.overall.avg_steps ?? 0} steps`;
+    const summaryContainer = document.getElementById('rl-eval-summary-cards');
+    const chartsContainer = document.getElementById('rl-eval-charts');
+
+    const overall = evalData?.overall;
+    if (overallBadge) {
+        overallBadge.textContent = overall
+            ? `Overall: ${overall.avg_completion_rate ?? 0}% · ${overall.avg_steps ?? 0} steps`
+            : '';
     }
-    if (!tbody) return;
+
+    if (summaryContainer) {
+        if (overall) {
+            summaryContainer.classList.remove('hidden');
+            summaryContainer.innerHTML = `
+                <div class="metric-card"><div class="metric-value">${overall.avg_completion_rate ?? 0}%</div><div class="metric-label">Avg Completion</div></div>
+                <div class="metric-card"><div class="metric-value">${overall.avg_steps ?? 0}</div><div class="metric-label">Avg Steps</div></div>
+                <div class="metric-card"><div class="metric-value">${Number(overall.avg_reward ?? 0).toFixed(2)}</div><div class="metric-label">Avg Reward</div></div>
+                <div class="metric-card"><div class="metric-value">${overall.avg_collisions ?? 0}</div><div class="metric-label">Avg Collisions</div></div>
+                <div class="metric-card"><div class="metric-value">${overall.avg_deadlocks ?? 0}</div><div class="metric-label">Avg Deadlocks</div></div>
+                <div class="metric-card"><div class="metric-value">${overall.avg_recoveries ?? 0}</div><div class="metric-label">Avg Recoveries</div></div>
+            `;
+        } else {
+            summaryContainer.classList.add('hidden');
+            summaryContainer.innerHTML = '';
+        }
+    }
+
     const scenarios = evalData?.scenarios || {};
     const entries = Object.entries(scenarios);
-    if (!entries.length) {
-        tbody.innerHTML = '<tr><td colspan="7" class="table-empty">No evaluation data available.</td></tr>';
-        return;
+    if (tbody) {
+        if (!entries.length) {
+            tbody.innerHTML = '<tr><td colspan="7" class="table-empty">No evaluation data available.</td></tr>';
+        } else {
+            tbody.innerHTML = entries.map(([name, stats]) => `
+                <tr>
+                    <th scope="row">${escapeHtml(name)}</th>
+                    <td class="${Number(stats.avg_completion_rate) >= 100 ? 'best-value' : ''}">${stats.avg_completion_rate}%</td>
+                    <td>${stats.avg_steps}</td>
+                    <td>${Number(stats.avg_reward ?? 0).toFixed(2)}</td>
+                    <td>${stats.avg_collisions}</td>
+                    <td>${stats.avg_deadlocks}</td>
+                    <td>${stats.avg_recoveries ?? 0}</td>
+                </tr>
+            `).join('');
+        }
     }
-    tbody.innerHTML = entries.map(([name, stats]) => `
-        <tr>
-            <th scope="row">${name}</th>
-            <td>${stats.avg_completion_rate}%</td>
-            <td>${stats.avg_steps}</td>
-            <td>${stats.avg_reward}</td>
-            <td>${stats.avg_collisions}</td>
-            <td>${stats.avg_deadlocks}</td>
-            <td>${stats.avg_recoveries ?? 0}</td>
-        </tr>
-    `).join('');
+
+    if (chartsContainer) {
+        if (!entries.length) {
+            chartsContainer.innerHTML = '<div class="chart-empty">Evaluation charts appear after running Evaluate Policy.</div>';
+            return;
+        }
+        const maxSteps = Math.max(...entries.map(([, s]) => Number(s.avg_steps ?? 0)), 1);
+        const rewardVals = entries.map(([, s]) => Number(s.avg_reward ?? 0));
+        const minReward = Math.min(...rewardVals, 0);
+        const maxReward = Math.max(...rewardVals, 1);
+        const rewardSpan = Math.max(maxReward - minReward, 1e-6);
+
+        const compRows = entries.map(([name, s]) => {
+            const val = Number(s.avg_completion_rate ?? 0);
+            const width = Math.max(2, Math.min(100, val));
+            return `<div class="rl-eval-chart-row"><span class="strategy-label" title="${escapeHtml(name)}">${escapeHtml(name)}</span><div class="chart-track"><div class="chart-bar" style="width:${width}%;background:#10b981;"></div></div><strong>${val}%</strong></div>`;
+        }).join('');
+
+        const stepRows = entries.map(([name, s]) => {
+            const val = Number(s.avg_steps ?? 0);
+            const width = Math.max(2, (val / maxSteps) * 100);
+            return `<div class="rl-eval-chart-row"><span class="strategy-label" title="${escapeHtml(name)}">${escapeHtml(name)}</span><div class="chart-track"><div class="chart-bar" style="width:${width}%;background:#60a5fa;"></div></div><strong>${val}</strong></div>`;
+        }).join('');
+
+        const rewardRows = entries.map(([name, s]) => {
+            const val = Number(s.avg_reward ?? 0);
+            const width = Math.max(4, ((val - minReward) / rewardSpan) * 100);
+            return `<div class="rl-eval-chart-row"><span class="strategy-label" title="${escapeHtml(name)}">${escapeHtml(name)}</span><div class="chart-track"><div class="chart-bar" style="width:${width}%;background:#d4ad62;"></div></div><strong>${val.toFixed(1)}</strong></div>`;
+        }).join('');
+
+        chartsContainer.innerHTML = `
+            <div class="mini-chart">
+                <div class="mini-chart-title"><span>Completion Rate by Layout</span><small>MAX 100%</small></div>
+                ${compRows}
+            </div>
+            <div class="mini-chart">
+                <div class="mini-chart-title"><span>Simulation Steps by Layout</span><small>STEPS</small></div>
+                ${stepRows}
+            </div>
+            <div class="mini-chart">
+                <div class="mini-chart-title"><span>Episode Reward by Layout</span><small>REWARD</small></div>
+                ${rewardRows}
+            </div>
+        `;
+    }
 }
 
 function parseBenchmarkSeeds() {

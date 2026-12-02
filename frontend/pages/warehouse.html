@@ -47,8 +47,7 @@
                     <div class="nav-section">
                         <div class="nav-section-title">Tools</div>
                         <div class="nav-items">
-                            <button class="nav-item" data-view="experiments">Algorithms</button>
-                            <button class="nav-item" data-view="learning">Learning</button>
+                            <button class="nav-item" data-view="algorithms">Algorithms &amp; Learning</button>
                         </div>
                     </div>
                 </div>
@@ -258,19 +257,75 @@
                     </section>
                 </section>
 
-                <section id="learning-view" class="experiments-view hidden" aria-labelledby="learning-title">
-                    <div class="workspace-header">
-                        <h2 id="learning-title">Reinforcement Learning (CTDE PPO)</h2>
-                        <div class="scenario-info">
-                            <span class="scenario-name" id="rl-active-model-badge">No model loaded</span>
-                            <span class="grid-dimensions" id="rl-device-badge">Device: auto</span>
-                            <span class="grid-dimensions" id="rl-training-badge">Idle</span>
+                <section id="algorithms-view" class="algorithms-view hidden" aria-labelledby="algorithms-title">
+                    <div class="workspace-header algo-header">
+                        <div class="algo-title-block">
+                            <h2 id="algorithms-title">Algorithms &amp; Learning</h2>
+                            <p class="algo-subtitle">Understand warehouse coordination strategies, configure and monitor CTDE PPO training, inspect learning analytics, and manage or evaluate saved policies.</p>
+                        </div>
+                        <div class="scenario-info algo-status-badges">
+                            <span class="algo-badge algo-badge-model" id="rl-active-model-badge">No model loaded</span>
+                            <span class="algo-badge" id="rl-device-badge">Device: auto</span>
+                            <span class="algo-badge algo-badge-state" id="rl-training-badge">IDLE</span>
                         </div>
                     </div>
 
-                    <div class="rl-config-grid">
-                        <section class="experiment-panel">
-                            <div class="section-title">PPO Training Configuration</div>
+                    <!-- A. Algorithm Overview -->
+                    <section class="algo-panel" aria-labelledby="algo-overview-title">
+                        <div class="algo-panel-header">
+                            <div>
+                                <div class="section-title" id="algo-overview-title">Coordination Algorithms Overview</div>
+                                <p class="algo-panel-desc">Deterministic rule-based strategies and the trainable CTDE reinforcement learning policy available in Simulation and Experiments.</p>
+                            </div>
+                        </div>
+                        <div class="algo-overview-grid">
+                            <article class="algo-card">
+                                <div class="algo-card-top">
+                                    <h3>FULL</h3>
+                                    <span class="algo-type-tag">Rule-Based · Complete</span>
+                                </div>
+                                <p>Combines space-time reservation tables, conflict prevention, and wait-for deadlock detection &amp; recovery for reliable multi-robot navigation.</p>
+                            </article>
+                            <article class="algo-card">
+                                <div class="algo-card-top">
+                                    <h3>PRIORITY</h3>
+                                    <span class="algo-type-tag">Rule-Based · Fast</span>
+                                </div>
+                                <p>Resolves local vertex and edge conflicts using fixed agent priority ordering without active deadlock cycle checks. Lightweight but prone to head-on stalls.</p>
+                            </article>
+                            <article class="algo-card">
+                                <div class="algo-card-top">
+                                    <h3>RESERVATION</h3>
+                                    <span class="algo-type-tag">Rule-Based · Proactive</span>
+                                </div>
+                                <p>Plans paths against a shared space-time reservation table to pre-book cells and prevent collisions, without reactive deadlock recovery.</p>
+                            </article>
+                            <article class="algo-card">
+                                <div class="algo-card-top">
+                                    <h3>DEADLOCK</h3>
+                                    <span class="algo-type-tag">Rule-Based · Reactive</span>
+                                </div>
+                                <p>Pairs conflict prevention with wait-for graph cycle detection and yield-based recovery maneuvers when robots block each other.</p>
+                            </article>
+                            <article class="algo-card algo-card-rl">
+                                <div class="algo-card-top">
+                                    <h3>RL (PPO)</h3>
+                                    <span class="algo-type-tag algo-type-rl">Trainable · Learning-Based</span>
+                                </div>
+                                <p>Centralized Training, Decentralized Execution (CTDE) Proximal Policy Optimization. Learns cooperative obstacle and bottleneck navigation directly from warehouse rollouts.</p>
+                            </article>
+                        </div>
+                    </section>
+
+                    <!-- B. RL Training Configuration & E. Saved Model Management -->
+                    <div class="rl-workspace-grid">
+                        <section class="algo-panel" aria-labelledby="rl-config-title">
+                            <div class="algo-panel-header">
+                                <div>
+                                    <div class="section-title" id="rl-config-title">RL Training Configuration (CTDE PPO)</div>
+                                    <p class="algo-panel-desc">Configure hyperparameters, target warehouse layouts, and compute device for policy training.</p>
+                                </div>
+                            </div>
                             <div class="rl-form-grid">
                                 <div class="experiment-field">
                                     <label for="rl-model-name">Model Name</label>
@@ -295,7 +350,7 @@
                                     <input id="rl-episodes" class="rl-input" type="number" min="5" max="5000" value="160">
                                 </div>
                                 <div class="experiment-field">
-                                    <label for="rl-max-steps">Max Steps / Episode</label>
+                                    <label for="rl-max-steps">Maximum Steps</label>
                                     <input id="rl-max-steps" class="rl-input" type="number" min="10" max="500" value="80">
                                 </div>
                                 <div class="experiment-field">
@@ -332,15 +387,18 @@
                                 </div>
                             </div>
                             <div class="rl-actions-row">
-                                <button class="btn btn-primary" id="rl-train-btn" type="button">Train PPO Policy</button>
-                                <button class="btn-action" id="rl-stop-btn" type="button" disabled>Stop</button>
-                                <button class="btn-action" id="rl-eval-btn" type="button">Evaluate Policy</button>
-                                <button class="btn-action" id="rl-benchmark-btn" type="button">Run Full Benchmark</button>
+                                <button class="btn btn-primary" id="rl-train-btn" type="button">Start Training</button>
+                                <button class="btn-action" id="rl-stop-btn" type="button" disabled>Stop Training</button>
                             </div>
                         </section>
 
-                        <section class="experiment-panel">
-                            <div class="section-title">Saved Policy Checkpoints</div>
+                        <section class="algo-panel" aria-labelledby="rl-models-title">
+                            <div class="algo-panel-header">
+                                <div>
+                                    <div class="section-title" id="rl-models-title">Saved Model Management</div>
+                                    <p class="algo-panel-desc">Save, load, simulate, evaluate, or delete trained PPO checkpoints.</p>
+                                </div>
+                            </div>
                             <div class="rl-save-row">
                                 <input id="rl-save-name" class="rl-input" type="text" placeholder="Save loaded model as..." maxlength="64" aria-label="Save model checkpoint name">
                                 <button class="btn-action" id="rl-save-btn" type="button">Save Model</button>
@@ -352,62 +410,170 @@
                         </section>
                     </div>
 
-                    <div class="experiment-progress" id="rl-progress" role="status" aria-live="polite">
-                        <div class="progress-copy" id="rl-progress-copy">Configure PPO hyperparameters and start training or load an existing checkpoint.</div>
-                        <div class="progress-track"><div class="progress-bar rl-progress-fill" id="rl-progress-bar"></div></div>
-                    </div>
-
-                    <div class="metrics-grid" id="rl-episode-stats">
-                        <div class="metric-card"><div class="metric-value" id="rl-stat-episode">0/0</div><div class="metric-label">Episode</div></div>
-                        <div class="metric-card"><div class="metric-value" id="rl-stat-completion">0%</div><div class="metric-label">Completion</div></div>
-                        <div class="metric-card"><div class="metric-value" id="rl-stat-reward">0.0</div><div class="metric-label">Reward</div></div>
-                        <div class="metric-card"><div class="metric-value" id="rl-stat-steps">0</div><div class="metric-label">Ep Length</div></div>
-                        <div class="metric-card"><div class="metric-value" id="rl-stat-collisions">0</div><div class="metric-label">Collisions</div></div>
-                        <div class="metric-card"><div class="metric-value" id="rl-stat-deadlocks">0</div><div class="metric-label">Deadlocks</div></div>
-                        <div class="metric-card"><div class="metric-value" id="rl-stat-ploss">0.000</div><div class="metric-label">Policy Loss</div></div>
-                        <div class="metric-card"><div class="metric-value" id="rl-stat-vloss">0.000</div><div class="metric-label">Value Loss</div></div>
-                        <div class="metric-card"><div class="metric-value" id="rl-stat-entropy">0.000</div><div class="metric-label">Entropy</div></div>
-                        <div class="metric-card"><div class="metric-value" id="rl-stat-elapsed">0.0s</div><div class="metric-label">Elapsed</div></div>
-                    </div>
-
-                    <div class="experiment-results-grid" style="margin-top: 0.75rem;">
-                        <section class="experiment-panel">
-                            <div class="section-title">Training Analytics (Reward, Completion &amp; Losses)</div>
-                            <div id="rl-training-chart" class="rl-training-chart">
-                                <div class="chart-empty">Start training to visualize episode rewards and completion rate.</div>
+                    <!-- C. Training Progress -->
+                    <section class="algo-panel" aria-labelledby="rl-progress-title">
+                        <div class="algo-panel-header rl-progress-header">
+                            <div>
+                                <div class="section-title" id="rl-progress-title">Training Progress</div>
+                                <div class="progress-copy" id="rl-progress-copy" role="status" aria-live="polite">Configure PPO hyperparameters and start training or load an existing checkpoint.</div>
                             </div>
-                            <div id="rl-loss-chart" class="rl-training-chart" style="margin-top: 0.5rem;"></div>
-                        </section>
-
-                        <section class="experiment-panel">
-                            <div class="section-title">Policy Evaluation Across Maps <span id="rl-eval-overall-badge" class="rl-eval-badge"></span></div>
-                            <div class="table-scroll">
-                                <table class="experiment-table rl-eval-table" id="rl-eval-table">
-                                    <thead><tr><th>Layout</th><th>Completion</th><th>Steps</th><th>Reward</th><th>Collisions</th><th>Deadlocks</th><th>Recoveries</th></tr></thead>
-                                    <tbody><tr><td colspan="7" class="table-empty">Run Evaluate Policy to inspect per-layout performance.</td></tr></tbody>
-                                </table>
+                            <div class="rl-progress-summary-pills">
+                                <span class="algo-badge" id="rl-progress-pct">0% Complete</span>
+                                <span class="algo-badge" id="rl-stat-timesteps">0 timesteps</span>
                             </div>
-                        </section>
-                    </div>
+                        </div>
+                        <div class="progress-track rl-progress-track"><div class="progress-bar rl-progress-fill" id="rl-progress-bar"></div></div>
 
-                    <section class="experiment-panel" style="margin-top: 0.75rem;">
-                        <div class="rl-benchmark-header">
-                            <div class="section-title" style="margin: 0;">Standardized Multi-Layout &amp; Unseen-Seed Benchmark</div>
+                        <div class="rl-metrics-grid" id="rl-episode-stats">
+                            <div class="metric-card"><div class="metric-value" id="rl-stat-episode">0/0</div><div class="metric-label">Episode</div></div>
+                            <div class="metric-card"><div class="metric-value" id="rl-stat-completion">0%</div><div class="metric-label">Completion Rate</div></div>
+                            <div class="metric-card"><div class="metric-value" id="rl-stat-reward">0.0</div><div class="metric-label">Episode Reward</div></div>
+                            <div class="metric-card"><div class="metric-value" id="rl-stat-steps">0</div><div class="metric-label">Episode Length</div></div>
+                            <div class="metric-card"><div class="metric-value" id="rl-stat-collisions">0</div><div class="metric-label">Collisions</div></div>
+                            <div class="metric-card"><div class="metric-value" id="rl-stat-deadlocks">0</div><div class="metric-label">Deadlocks</div></div>
+                            <div class="metric-card"><div class="metric-value" id="rl-stat-ploss">0.000</div><div class="metric-label">Policy Loss</div></div>
+                            <div class="metric-card"><div class="metric-value" id="rl-stat-vloss">0.000</div><div class="metric-label">Value Loss</div></div>
+                            <div class="metric-card"><div class="metric-value" id="rl-stat-entropy">0.000</div><div class="metric-label">Entropy</div></div>
+                            <div class="metric-card"><div class="metric-value" id="rl-stat-elapsed">0.0s</div><div class="metric-label">Elapsed Time</div></div>
+                        </div>
+                    </section>
+
+                    <!-- D. Learning Analytics (Training Metrics) -->
+                    <section class="algo-panel" aria-labelledby="rl-analytics-title">
+                        <div class="algo-panel-header">
+                            <div>
+                                <div class="section-title" id="rl-analytics-title">Learning Analytics <span class="rl-scope-pill rl-scope-train">Training Metrics</span></div>
+                                <p class="algo-panel-desc">Per-episode training telemetry streamed from backend PPO rollouts (stochastic training policy). Distinct from deterministic policy evaluation below.</p>
+                            </div>
+                        </div>
+                        <div id="rl-analytics-empty" class="chart-empty rl-analytics-empty">Start PPO training to record real per-episode reward, task completion rate, policy loss, value loss, episode length, and training progress.</div>
+                        <div id="rl-analytics-grid" class="rl-analytics-grid hidden">
+                            <div class="rl-chart-card">
+                                <div class="rl-chart-header">
+                                    <span>Episode Reward Curve</span>
+                                    <small id="rl-chart-reward-meta">—</small>
+                                </div>
+                                <div id="rl-chart-reward" class="rl-chart-body"></div>
+                            </div>
+                            <div class="rl-chart-card">
+                                <div class="rl-chart-header">
+                                    <span>Task Completion Rate Over Time</span>
+                                    <small id="rl-chart-completion-meta">—</small>
+                                </div>
+                                <div id="rl-chart-completion" class="rl-chart-body"></div>
+                            </div>
+                            <div class="rl-chart-card">
+                                <div class="rl-chart-header">
+                                    <span>Policy Loss</span>
+                                    <small id="rl-chart-ploss-meta">—</small>
+                                </div>
+                                <div id="rl-chart-ploss" class="rl-chart-body"></div>
+                            </div>
+                            <div class="rl-chart-card">
+                                <div class="rl-chart-header">
+                                    <span>Value Loss</span>
+                                    <small id="rl-chart-vloss-meta">—</small>
+                                </div>
+                                <div id="rl-chart-vloss" class="rl-chart-body"></div>
+                            </div>
+                            <div class="rl-chart-card">
+                                <div class="rl-chart-header">
+                                    <span>Episode Length</span>
+                                    <small id="rl-chart-length-meta">—</small>
+                                </div>
+                                <div id="rl-chart-length" class="rl-chart-body"></div>
+                            </div>
+                            <div class="rl-chart-card">
+                                <div class="rl-chart-header">
+                                    <span>Training Progress &amp; Trend</span>
+                                    <small id="rl-chart-progress-meta">—</small>
+                                </div>
+                                <div id="rl-chart-progress" class="rl-chart-body"></div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- F. Policy Evaluation (Evaluation Metrics) -->
+                    <section class="algo-panel" aria-labelledby="rl-eval-title">
+                        <div class="algo-panel-header rl-eval-header">
+                            <div>
+                                <div class="section-title" id="rl-eval-title">Policy Evaluation Across Layouts <span class="rl-scope-pill rl-scope-eval">Evaluation Metrics</span> <span id="rl-eval-overall-badge" class="rl-eval-badge"></span></div>
+                                <p class="algo-panel-desc">Deterministic greedy evaluation of the loaded RL policy across predefined warehouse layouts.</p>
+                            </div>
+                            <button class="btn btn-primary rl-header-btn" id="rl-eval-btn" type="button">Evaluate Policy</button>
+                        </div>
+
+                        <div id="rl-eval-summary-cards" class="rl-eval-summary-grid hidden"></div>
+
+                        <div class="rl-eval-content-grid">
+                            <div class="rl-subpanel">
+                                <div class="rl-subpanel-title">Layout Breakdown</div>
+                                <div class="table-scroll">
+                                    <table class="algo-data-table rl-eval-table" id="rl-eval-table">
+                                        <thead>
+                                            <tr>
+                                                <th>Layout</th>
+                                                <th>Completion</th>
+                                                <th>Steps</th>
+                                                <th>Reward</th>
+                                                <th>Collisions</th>
+                                                <th>Deadlocks</th>
+                                                <th>Recoveries</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr><td colspan="7" class="table-empty">Run Evaluate Policy or load an evaluated checkpoint to inspect per-layout performance.</td></tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+
+                            <div class="rl-subpanel">
+                                <div class="rl-subpanel-title">Evaluation Charts</div>
+                                <div id="rl-eval-charts" class="rl-eval-charts">
+                                    <div class="chart-empty">Evaluation charts appear after running Evaluate Policy.</div>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Multi-Layout & Unseen-Seed RL Benchmark -->
+                    <section class="algo-panel" aria-labelledby="rl-bench-title">
+                        <div class="algo-panel-header rl-benchmark-header">
+                            <div>
+                                <div class="section-title" id="rl-bench-title">Standardized Multi-Layout &amp; Unseen-Seed Benchmark</div>
+                                <p class="algo-panel-desc">Compare the loaded RL policy against baseline coordination strategies across unseen random seeds.</p>
+                            </div>
                             <div class="rl-benchmark-controls">
                                 <label for="rl-bench-seeds">Seeds</label>
                                 <input id="rl-bench-seeds" class="rl-input rl-input-compact" type="text" value="101, 202, 303" aria-label="Benchmark random seeds">
                                 <label for="rl-bench-max-steps">Max Steps</label>
                                 <input id="rl-bench-max-steps" class="rl-input rl-input-compact" type="number" min="10" max="500" value="100" aria-label="Benchmark max steps">
+                                <button class="btn-action rl-header-btn" id="rl-benchmark-btn" type="button">Run Full Benchmark</button>
                             </div>
                         </div>
-                        <div id="rl-benchmark-summary" class="experiment-summary" style="margin: 0.75rem 0;"></div>
+                        <div id="rl-benchmark-summary" class="rl-benchmark-summary"></div>
                         <div class="table-scroll">
-                            <table class="experiment-table rl-benchmark-table" id="rl-benchmark-table">
-                                <thead><tr><th>Strategy</th><th>Completion (Avg ± Std)</th><th>Makespan</th><th>Path Length</th><th>Collisions</th><th>Deadlocks / Events</th><th>Recoveries (Ok/Att)</th><th>Avg Wait</th><th>Throughput</th></tr></thead>
-                                <tbody><tr><td colspan="9" class="table-empty">Click Run Full Benchmark to compare FULL, PRIORITY, RESERVATION, DEADLOCK, RL, and A* across identical layouts and unseen seeds.</td></tr></tbody>
+                            <table class="algo-data-table rl-benchmark-table" id="rl-benchmark-table">
+                                <thead>
+                                    <tr>
+                                        <th>Strategy</th>
+                                        <th>Completion (Avg ± Std)</th>
+                                        <th>Makespan</th>
+                                        <th>Path Length</th>
+                                        <th>Collisions</th>
+                                        <th>Deadlocks / Events</th>
+                                        <th>Recoveries (Ok/Att)</th>
+                                        <th>Avg Wait</th>
+                                        <th>Throughput</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr><td colspan="9" class="table-empty">Click Run Full Benchmark to compare FULL, PRIORITY, RESERVATION, DEADLOCK, RL, and A* across identical layouts and unseen seeds.</td></tr>
+                                </tbody>
                             </table>
                         </div>
-                        <div id="rl-benchmark-charts" class="experiment-charts" style="margin-top: 0.75rem;"></div>
+                        <div id="rl-benchmark-charts" class="rl-benchmark-charts"></div>
                     </section>
                 </section>
 
@@ -558,6 +724,6 @@
     </div>
     
     <!-- JavaScript Files -->
-    <script type="module" src="../js/warehouse.js?v=6"></script>
+    <script type="module" src="../js/warehouse.js?v=7"></script>
 </body>
 </html>
