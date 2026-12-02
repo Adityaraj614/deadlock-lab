@@ -70,6 +70,10 @@ function bindInteractions() {
             window.location.href = 'environment-builder.html';
             return;
         }
+        if (activeFeatureId === 'show') {
+            window.location.href = 'drone-show-designer.html';
+            return;
+        }
         showToast(`${getFeature(activeFeatureId).name} workspace is ready for the next milestone.`);
     });
     document.querySelector('#create-project-button').addEventListener('click', () => {

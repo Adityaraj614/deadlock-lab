@@ -205,6 +205,34 @@ export function deleteCustomScenario(name) {
     return apiFetch(`/api/custom-scenarios/${name}`, { method: 'DELETE' });
 }
 
+/** --- Drone Show Endpoints --- */
+
+export function listDroneShows() {
+    return apiFetch('/api/drone-shows').then(data => data.shows || []);
+}
+
+export function getDroneShow(id) {
+    return apiFetch(`/api/drone-shows/${encodeURIComponent(id)}`);
+}
+
+export function createDroneShow(show) {
+    return apiFetch('/api/drone-shows', {
+        method: 'POST',
+        body: JSON.stringify(show),
+    });
+}
+
+export function updateDroneShow(id, show) {
+    return apiFetch(`/api/drone-shows/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        body: JSON.stringify(show),
+    });
+}
+
+export function deleteDroneShow(id) {
+    return apiFetch(`/api/drone-shows/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
 /** Run all four coordination strategies against one scenario. */
 export function runExperimentComparison(scenarioName, maxSteps = 100) {
     return apiFetch('/api/experiment/compare', {

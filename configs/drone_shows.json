@@ -1,0 +1,145 @@
+{
+  "c6cc072e36134f10a8ee9c90b342aaf4": {
+    "description": "",
+    "formations": [
+      {
+        "altitude": 12,
+        "count": 20,
+        "duration": 5,
+        "id": "formation-1796224474820-pk6p6t",
+        "name": "Circle",
+        "overrides": {},
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": 1,
+        "spacing": 3,
+        "transition": 3,
+        "type": "circle"
+      },
+      {
+        "altitude": 12,
+        "count": 20,
+        "duration": 5,
+        "id": "formation-1796224482451-8ujzmy",
+        "name": "Line",
+        "overrides": {},
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": 1,
+        "spacing": 3,
+        "transition": 3,
+        "type": "line"
+      },
+      {
+        "altitude": 12,
+        "count": 20,
+        "duration": 5,
+        "id": "formation-1796224496577-7mwse2",
+        "name": "Grid",
+        "overrides": {},
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": 1,
+        "spacing": 3,
+        "transition": 3,
+        "type": "grid"
+      },
+      {
+        "altitude": 12,
+        "count": 20,
+        "duration": 5,
+        "id": "formation-1796224503937-x5hpsf",
+        "name": "Arrow",
+        "overrides": {},
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": 1,
+        "spacing": 3,
+        "transition": 3,
+        "type": "arrow"
+      },
+      {
+        "altitude": 12,
+        "count": 20,
+        "duration": 5,
+        "id": "formation-1796224528557-g5qq3l",
+        "name": "Helix",
+        "overrides": {},
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": 1,
+        "spacing": 3,
+        "transition": 3,
+        "type": "helix"
+      }
+    ],
+    "id": "c6cc072e36134f10a8ee9c90b342aaf4",
+    "name": "001",
+    "transitions": [
+      {
+        "duration": 3,
+        "fromId": "formation-1796224474820-pk6p6t",
+        "holdDuration": 5,
+        "toId": "formation-1796224482451-8ujzmy"
+      },
+      {
+        "duration": 3,
+        "fromId": "formation-1796224482451-8ujzmy",
+        "holdDuration": 5,
+        "toId": "formation-1796224496577-7mwse2"
+      },
+      {
+        "duration": 3,
+        "fromId": "formation-1796224496577-7mwse2",
+        "holdDuration": 5,
+        "toId": "formation-1796224503937-x5hpsf"
+      },
+      {
+        "duration": 3,
+        "fromId": "formation-1796224503937-x5hpsf",
+        "holdDuration": 5,
+        "toId": "formation-1796224528557-g5qq3l"
+      }
+    ]
+  }
+}

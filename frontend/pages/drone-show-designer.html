@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Deadlock Lab - Drone Show Designer</title>
+    <link rel="stylesheet" href="../css/global.css"><link rel="stylesheet" href="../css/drone-lab/layout.css"><link rel="stylesheet" href="../css/drone-lab/show-designer.css">
+    <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+</head>
+<body class="drone-page show-designer-page"><div class="drone-shell">
+    <header class="drone-header"><a class="drone-brand" href="../index.html"><span class="drone-brand-main">Deadlock</span><span class="drone-brand-sub">Lab</span></a><div class="drone-heading"><h1>Drone Show Designer</h1><p>Build formations, sequence transitions and preview coordinated drone shows.</p></div><div class="drone-header-actions"><a class="back-link" href="drone-lab.html">Back to Drone Lab</a><span class="project-status"><span class="status-dot"></span> MVP workspace</span></div></header>
+    <main class="show-workspace">
+        <aside class="show-sidebar">
+            <nav class="sidebar-tabs" aria-label="Designer panels"><button class="sidebar-tab is-active" type="button" data-sidebar-tab="assets" aria-selected="true">Library</button><button class="sidebar-tab" type="button" data-sidebar-tab="inspector" aria-selected="false">Inspector</button></nav>
+            <div class="sidebar-panel is-active" data-sidebar-panel="assets">
+                <section class="show-section"><div class="show-section-heading"><div><p class="eyebrow">Library</p><h2>Formation Library</h2></div></div><div id="formation-library" class="formation-library"></div></section>
+                <div id="library-editor-slot"></div>
+                <section class="show-section saved-shows-section"><div class="show-section-heading"><div><p class="eyebrow">Persistence</p><h2>Saved Shows</h2></div><button id="save-show" class="gold-button" type="button">Save Show</button></div><div class="saved-show-tools"><button id="export-show" class="quiet-button" type="button">Export JSON</button><button id="import-show" class="quiet-button" type="button">Import JSON</button><input id="import-show-file" type="file" accept="application/json,.json" hidden></div><div id="saved-shows-list" class="saved-shows-list"></div><p id="saved-shows-status" class="saved-shows-status" role="status"></p></section>
+            </div>
+            <div class="sidebar-panel" data-sidebar-panel="inspector" hidden>
+                <div id="inspector-editor-slot"></div>
+                <section id="transition-editor" class="show-section" hidden><div class="show-section-heading"><div><p class="eyebrow">Transition</p><h2 id="transition-title">Formation transition</h2></div></div><div class="field-grid"><label>Transition (s)<input id="transition-duration" type="number" min="0" step=".5"></label><label>Hold (s)<input id="transition-hold" type="number" min="0" step=".5"></label></div><button id="save-transition" class="gold-button" type="button">Update Transition</button></section>
+                <section class="show-section"><div class="show-section-heading"><div><h2>Safety Layer</h2></div></div><section id="safety-panel" class="safety-panel"><h3><span id="safety-count">0</span> conflicts</h3><p id="safety-detail">No formation positions are inside the minimum separation threshold.</p><label>Minimum separation<input id="minimum-separation" type="number" min=".1" step=".5" value="2"></label></section></section>
+                <section class="show-section help-panel"><p class="eyebrow">Prototype scope</p><p>Paths and close-approach checks are visual aids for choreography review, not a flight-safety certification system.</p></section>
+            </div>
+        </aside>
+        <section class="show-main"><div class="show-toolbar"><p class="eyebrow">Simulation viewport</p><div class="simulation-actions"></div></div><div id="show-viewport" class="show-viewport"><div class="viewport-label">DRONE SHOW / LIVE PREVIEW</div></div><section class="timeline-panel"><div class="show-section-heading"><div><p class="eyebrow">Sequence</p><h2>Formation Sequence Builder</h2></div><span class="muted-label">Maximum 5 formations</span></div><div id="timeline-list" class="formation-sequence"></div></section></section>
+    </main>
+</div><dialog id="show-details-dialog" class="show-details-dialog"><form id="show-details-form" method="dialog"><h2 id="show-details-title">Save Show</h2><label>Show name<input id="show-details-name" required maxlength="100"></label><label>Description (optional)<textarea id="show-details-description" maxlength="500" rows="3"></textarea></label><div class="show-dialog-actions"><button id="show-details-cancel" class="quiet-button" value="cancel" type="button">Cancel</button><button class="gold-button" value="default" type="submit">Save</button></div></form></dialog><script type="module" src="../js/drone-lab/show/show-designer.js"></script></body></html>

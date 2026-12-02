@@ -1,6 +1,7 @@
 import json
 import os
 import tempfile
+import uuid
 from json import JSONDecodeError
 from fastapi import FastAPI, HTTPException, Body
 from typing import Any, Optional
@@ -45,6 +46,78 @@ def health_check() -> dict[str, str]:
 # --- Custom Scenario Persistence ---
 
 _CUSTOM_SCENARIOS_PATH = Path(__file__).resolve().parents[3] / "configs" / "warehouse_custom_scenarios.json"
+_DRONE_SHOWS_PATH = Path(__file__).resolve().parents[3] / "configs" / "drone_shows.json"
+
+
+def _load_drone_shows() -> dict[str, dict]:
+    try:
+        with open(_DRONE_SHOWS_PATH, "r", encoding="utf-8") as file:
+            data = json.load(file)
+    except FileNotFoundError:
+        return {}
+    except (JSONDecodeError, OSError) as exc:
+        raise HTTPException(status_code=500, detail=f"Drone show storage is unreadable: {exc}") from exc
+    if not isinstance(data, dict) or not all(isinstance(k, str) and isinstance(v, dict) for k, v in data.items()):
+        raise HTTPException(status_code=500, detail="Drone show storage must contain an object of show records")
+    return data
+
+
+def _save_drone_shows(shows: dict[str, dict]) -> None:
+    _DRONE_SHOWS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    temporary_path: str | None = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=_DRONE_SHOWS_PATH.parent,
+                                         prefix=f"{_DRONE_SHOWS_PATH.name}.", suffix=".tmp", delete=False) as file:
+            temporary_path = file.name
+            json.dump(shows, file, indent=2, sort_keys=True)
+            file.write("\n")
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(temporary_path, _DRONE_SHOWS_PATH)
+        temporary_path = None
+    finally:
+        if temporary_path:
+            try:
+                os.unlink(temporary_path)
+            except FileNotFoundError:
+                pass
+
+
+def _validate_drone_show(show: Any) -> dict[str, Any]:
+    if not isinstance(show, dict):
+        raise HTTPException(status_code=400, detail="Show must be an object")
+    formations = show.get("formations", show.get("timeline"))
+    transitions = show.get("transitions", [])
+    if not isinstance(formations, list) or len(formations) > 5:
+        raise HTTPException(status_code=400, detail="Show must contain between zero and five formations")
+    if not isinstance(transitions, list) or len(transitions) != max(0, len(formations) - 1):
+        raise HTTPException(status_code=400, detail="Show transitions must contain exactly one entry per adjacent formation pair")
+    ids: set[str] = set()
+    normalized: list[dict] = []
+    for index, formation in enumerate(formations):
+        if not isinstance(formation, dict):
+            raise HTTPException(status_code=400, detail=f"Formation {index + 1} must be an object")
+        identifier = formation.get("id")
+        if not isinstance(identifier, str) or not identifier.strip() or identifier in ids:
+            raise HTTPException(status_code=400, detail=f"Formation {index + 1} has an invalid or duplicate id")
+        count = formation.get("count", formation.get("droneCount"))
+        if type(count) is not int or not 1 <= count <= 200:
+            raise HTTPException(status_code=400, detail=f"Formation {identifier} drone count must be between 1 and 200")
+        ids.add(identifier)
+        normalized.append(formation)
+    for index, transition in enumerate(transitions):
+        if not isinstance(transition, dict) or transition.get("fromId") != normalized[index]["id"] or transition.get("toId") != normalized[index + 1]["id"]:
+            raise HTTPException(status_code=400, detail=f"Transition {index + 1} does not reference adjacent formations")
+        for field in ("duration", "holdDuration"):
+            value = transition.get(field, 0)
+            if type(value) not in (int, float) or value < 0:
+                raise HTTPException(status_code=400, detail=f"Transition {field} must be non-negative")
+    return {"formations": normalized, "transitions": transitions}
+
+
+def _drone_show_record(show_id: str, name: str, description: str, sequence: dict) -> dict[str, Any]:
+    return {"id": show_id, "name": name.strip(), "description": description.strip(),
+            "formations": sequence["formations"], "transitions": sequence["transitions"]}
 
 
 def _load_custom_scenarios() -> dict[str, dict]:
@@ -93,6 +166,60 @@ def _save_custom_scenarios(scenarios: dict[str, dict]) -> None:
 
 def _list_custom_scenario_names() -> list[str]:
     return list(_load_custom_scenarios().keys())
+
+
+# --- Drone Show Persistence ---
+
+@app.get("/api/drone-shows", tags=["drone-show"])
+def list_drone_shows() -> dict[str, list[dict[str, Any]]]:
+    return {"shows": [{k: value[k] for k in ("id", "name", "description")} for value in _load_drone_shows().values()]}
+
+
+@app.get("/api/drone-shows/{show_id}", tags=["drone-show"])
+def get_drone_show(show_id: str) -> dict[str, Any]:
+    show = _load_drone_shows().get(show_id)
+    if show is None:
+        raise HTTPException(status_code=404, detail=f"Drone show '{show_id}' not found")
+    return show
+
+
+@app.post("/api/drone-shows", tags=["drone-show"])
+def create_drone_show(payload: dict = Body(...)) -> dict[str, Any]:
+    shows = _load_drone_shows()
+    name = payload.get("name")
+    if not isinstance(name, str) or not name.strip():
+        raise HTTPException(status_code=400, detail="Show name must be a non-empty string")
+    sequence = _validate_drone_show(payload.get("show", payload))
+    show_id = uuid.uuid4().hex
+    record = _drone_show_record(show_id, name, str(payload.get("description", "")), sequence)
+    shows[show_id] = record
+    _save_drone_shows(shows)
+    return record
+
+
+@app.put("/api/drone-shows/{show_id}", tags=["drone-show"])
+def update_drone_show(show_id: str, payload: dict = Body(...)) -> dict[str, Any]:
+    shows = _load_drone_shows()
+    if show_id not in shows:
+        raise HTTPException(status_code=404, detail=f"Drone show '{show_id}' not found")
+    name = payload.get("name", shows[show_id].get("name", ""))
+    if not isinstance(name, str) or not name.strip():
+        raise HTTPException(status_code=400, detail="Show name must be a non-empty string")
+    sequence = _validate_drone_show(payload.get("show", payload))
+    record = _drone_show_record(show_id, name, str(payload.get("description", shows[show_id].get("description", ""))), sequence)
+    shows[show_id] = record
+    _save_drone_shows(shows)
+    return record
+
+
+@app.delete("/api/drone-shows/{show_id}", tags=["drone-show"])
+def delete_drone_show(show_id: str) -> dict[str, str]:
+    shows = _load_drone_shows()
+    if show_id not in shows:
+        raise HTTPException(status_code=404, detail=f"Drone show '{show_id}' not found")
+    del shows[show_id]
+    _save_drone_shows(shows)
+    return {"message": f"Drone show '{show_id}' deleted successfully"}
 
 
 def _bad_scenario(message: str) -> HTTPException:
