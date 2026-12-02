@@ -56,6 +56,12 @@ export class CameraManager {
         return radius / Math.sin(Math.min(verticalFov, horizontalFov) / 2) * padding;
     }
 
+    focusDistance(radius) {
+        const verticalFov = THREE.MathUtils.degToRad(this.camera.fov);
+        const horizontalFov = 2 * Math.atan(Math.tan(verticalFov / 2) * this.camera.aspect);
+        return Math.max(24, Number(radius) || 0) / Math.sin(Math.min(verticalFov, horizontalFov) / 2) * 1.15;
+    }
+
     resize(aspect) {
         this.camera.aspect = aspect;
         this.camera.updateProjectionMatrix();

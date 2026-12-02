@@ -1,7 +1,12 @@
 import * as THREE from 'three';
 
 const colors = { structure: 0x6f7c83, obstacle: 0xc47a45, restricted: 0xd14e55, spawn: 0x4bb8c8 };
-export function createObjectMesh(record) {
+export function createObjectMesh(record, assetManager = null) {
+    if (record.assetId && assetManager) {
+        const mesh = assetManager.createPlaceholder(record);
+        applyRecordToMesh(mesh, record);
+        return mesh;
+    }
     if (record.type === 'tree-deciduous') return createTreeMesh(record);
     if (record.type === 'road-straight') return createRoadStraightMesh(record);
     if (record.type === 'road-curve') return createRoadCurveMesh(record);

@@ -42,6 +42,7 @@ export function createObjectRecord(type, overrides = {}) {
         category: definition[1], position: { ...vector(0, dimensions.height / 2, 0), ...(overrides.position || {}) },
         rotation: { ...vector(), ...(overrides.rotation || {}) }, scale: { x: 1, y: 1, z: 1, ...(overrides.scale || {}) },
         dimensions: { ...dimensions }, visible: overrides.visible ?? true, properties: { ...(overrides.properties || {}) },
+        ...(overrides.assetId ? { assetId: overrides.assetId, assetPath: overrides.assetPath, assetCategory: overrides.assetCategory || 'road' } : {}),
     };
 }
 

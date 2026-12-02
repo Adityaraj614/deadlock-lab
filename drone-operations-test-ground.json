@@ -1,0 +1,462 @@
+{
+  "id": "environment_17",
+  "name": "Drone Operations Test Ground",
+  "ground": {
+    "width": 220,
+    "depth": 180,
+    "maxAltitude": 80
+  },
+  "boundaryVisible": true,
+  "gridVisible": true,
+  "groups": [],
+  "objects": [
+    {
+      "id": "object_18",
+      "name": "Road Straight",
+      "type": "kenney-road-straight",
+      "category": "object",
+      "position": {
+        "x": 0,
+        "y": 0.02,
+        "z": -62
+      },
+      "rotation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "scale": {
+        "x": 18,
+        "y": 1,
+        "z": 8
+      },
+      "dimensions": {
+        "width": 1,
+        "height": 0.02,
+        "depth": 1
+      },
+      "visible": true,
+      "properties": {},
+      "assetId": "kenney-road-straight",
+      "assetPath": "../assets/drone-lab/environment/source-packs/kenney-roads/city-kit-roads-original/Models/GLB%20format/road-straight.glb",
+      "assetCategory": "straight-roads"
+    },
+    {
+      "id": "object_19",
+      "name": "Road Straight",
+      "type": "kenney-road-straight",
+      "category": "object",
+      "position": {
+        "x": 0,
+        "y": 0.02,
+        "z": -46
+      },
+      "rotation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "scale": {
+        "x": 18,
+        "y": 1,
+        "z": 8
+      },
+      "dimensions": {
+        "width": 1,
+        "height": 0.02,
+        "depth": 1
+      },
+      "visible": true,
+      "properties": {},
+      "assetId": "kenney-road-straight",
+      "assetPath": "../assets/drone-lab/environment/source-packs/kenney-roads/city-kit-roads-original/Models/GLB%20format/road-straight.glb",
+      "assetCategory": "straight-roads"
+    },
+    {
+      "id": "object_20",
+      "name": "Road Crossing",
+      "type": "kenney-road-crossing",
+      "category": "object",
+      "position": {
+        "x": 0,
+        "y": 0.02,
+        "z": -30
+      },
+      "rotation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "scale": {
+        "x": 2,
+        "y": 1,
+        "z": 1
+      },
+      "dimensions": {
+        "width": 1,
+        "height": 0.02,
+        "depth": 1
+      },
+      "visible": true,
+      "properties": {},
+      "assetId": "kenney-road-crossing",
+      "assetPath": "../assets/drone-lab/environment/source-packs/kenney-roads/city-kit-roads-original/Models/GLB%20format/road-crossing.glb",
+      "assetCategory": "sidewalks-crossings"
+    },
+    {
+      "id": "object_21",
+      "name": "Road Straight",
+      "type": "kenney-road-straight",
+      "category": "object",
+      "position": {
+        "x": 0,
+        "y": 0.02,
+        "z": -14
+      },
+      "rotation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "scale": {
+        "x": 18,
+        "y": 1,
+        "z": 8
+      },
+      "dimensions": {
+        "width": 1,
+        "height": 0.02,
+        "depth": 1
+      },
+      "visible": true,
+      "properties": {},
+      "assetId": "kenney-road-straight",
+      "assetPath": "../assets/drone-lab/environment/source-packs/kenney-roads/city-kit-roads-original/Models/GLB%20format/road-straight.glb",
+      "assetCategory": "straight-roads"
+    },
+    {
+      "id": "object_22",
+      "name": "Box obstacle",
+      "type": "box-obstacle",
+      "category": "obstacle",
+      "position": {
+        "x": -38,
+        "y": 2.5,
+        "z": 12
+      },
+      "rotation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "scale": {
+        "x": 1,
+        "y": 1,
+        "z": 1
+      },
+      "dimensions": {
+        "width": 5,
+        "height": 5,
+        "depth": 5
+      },
+      "visible": true,
+      "properties": {}
+    },
+    {
+      "id": "object_23",
+      "name": "Box obstacle",
+      "type": "box-obstacle",
+      "category": "obstacle",
+      "position": {
+        "x": 0,
+        "y": 2.5,
+        "z": 12
+      },
+      "rotation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "scale": {
+        "x": 1,
+        "y": 1,
+        "z": 1
+      },
+      "dimensions": {
+        "width": 5,
+        "height": 5,
+        "depth": 5
+      },
+      "visible": true,
+      "properties": {}
+    },
+    {
+      "id": "object_24",
+      "name": "Cylinder obstacle",
+      "type": "cylinder-obstacle",
+      "category": "obstacle",
+      "position": {
+        "x": 38,
+        "y": 3.5,
+        "z": 12
+      },
+      "rotation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "scale": {
+        "x": 1,
+        "y": 1,
+        "z": 1
+      },
+      "dimensions": {
+        "width": 5,
+        "height": 7,
+        "depth": 5
+      },
+      "visible": true,
+      "properties": {}
+    },
+    {
+      "id": "object_25",
+      "name": "Sphere obstacle",
+      "type": "sphere-obstacle",
+      "category": "obstacle",
+      "position": {
+        "x": -38,
+        "y": 3,
+        "z": 42
+      },
+      "rotation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "scale": {
+        "x": 1,
+        "y": 1,
+        "z": 1
+      },
+      "dimensions": {
+        "width": 6,
+        "height": 6,
+        "depth": 6
+      },
+      "visible": true,
+      "properties": {}
+    },
+    {
+      "id": "object_26",
+      "name": "Wall",
+      "type": "wall",
+      "category": "structure",
+      "position": {
+        "x": 0,
+        "y": 2.5,
+        "z": 42
+      },
+      "rotation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "scale": {
+        "x": 1,
+        "y": 1,
+        "z": 1
+      },
+      "dimensions": {
+        "width": 20,
+        "height": 5,
+        "depth": 2
+      },
+      "visible": true,
+      "properties": {}
+    },
+    {
+      "id": "object_27",
+      "name": "Restricted boundary",
+      "type": "restricted-boundary",
+      "category": "restricted",
+      "position": {
+        "x": 38,
+        "y": 0.1,
+        "z": 42
+      },
+      "rotation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "scale": {
+        "x": 1,
+        "y": 1,
+        "z": 1
+      },
+      "dimensions": {
+        "width": 22,
+        "height": 0.2,
+        "depth": 16
+      },
+      "visible": true,
+      "properties": {}
+    },
+    {
+      "id": "object_28",
+      "name": "No-fly zone",
+      "type": "no-fly-zone",
+      "category": "restricted",
+      "position": {
+        "x": 38,
+        "y": 0.12,
+        "z": 42
+      },
+      "rotation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "scale": {
+        "x": 1,
+        "y": 1,
+        "z": 1
+      },
+      "dimensions": {
+        "width": 18,
+        "height": 0.25,
+        "depth": 12
+      },
+      "visible": true,
+      "properties": {}
+    },
+    {
+      "id": "object_29",
+      "name": "Drone spawn point",
+      "type": "spawn-point",
+      "category": "spawn",
+      "position": {
+        "x": -80,
+        "y": 1,
+        "z": 62
+      },
+      "rotation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "scale": {
+        "x": 1,
+        "y": 1,
+        "z": 1
+      },
+      "dimensions": {
+        "width": 2,
+        "height": 2,
+        "depth": 2
+      },
+      "visible": true,
+      "properties": {}
+    },
+    {
+      "id": "object_30",
+      "name": "Drone spawn point",
+      "type": "spawn-point",
+      "category": "spawn",
+      "position": {
+        "x": -80,
+        "y": 1,
+        "z": 34
+      },
+      "rotation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "scale": {
+        "x": 1,
+        "y": 1,
+        "z": 1
+      },
+      "dimensions": {
+        "width": 2,
+        "height": 2,
+        "depth": 2
+      },
+      "visible": true,
+      "properties": {}
+    },
+    {
+      "id": "object_31",
+      "name": "Landing / return point",
+      "type": "landing-point",
+      "category": "spawn",
+      "position": {
+        "x": 80,
+        "y": 1,
+        "z": 62
+      },
+      "rotation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "scale": {
+        "x": 1,
+        "y": 1,
+        "z": 1
+      },
+      "dimensions": {
+        "width": 2,
+        "height": 2,
+        "depth": 2
+      },
+      "visible": true,
+      "properties": {}
+    },
+    {
+      "id": "object_32",
+      "name": "Landing / return point",
+      "type": "landing-point",
+      "category": "spawn",
+      "position": {
+        "x": 80,
+        "y": 1,
+        "z": 34
+      },
+      "rotation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "scale": {
+        "x": 1,
+        "y": 1,
+        "z": 1
+      },
+      "dimensions": {
+        "width": 2,
+        "height": 2,
+        "depth": 2
+      },
+      "visible": true,
+      "properties": {}
+    }
+  ],
+  "obstacles": [
+    "object_22",
+    "object_23",
+    "object_24",
+    "object_25"
+  ],
+  "restrictedZones": [
+    "object_27",
+    "object_28"
+  ],
+  "spawnPoints": [
+    "object_29",
+    "object_30",
+    "object_31",
+    "object_32"
+  ]
+}
