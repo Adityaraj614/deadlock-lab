@@ -1,0 +1,622 @@
+import {
+    HOSPITALITY_STRATEGIES,
+    HospitalitySimulation,
+    runStrategyComparison,
+} from './hospitality_engine.js';
+import { getHospitalityMap } from './hospitality_maps.js';
+
+const SPEED_DELAY_MS = {
+    1: 550,
+    2: 300,
+    5: 140,
+    10: 70,
+};
+
+const AGENT_COLORS = {
+    idle: '#64748b',
+    moving: '#38bdf8',
+    serving: '#c084fc',
+    delivering: '#d4ad62',
+    waiting: '#f59e0b',
+    deadlocked: '#f87171',
+    completed: '#10b981',
+};
+
+const EXPERIMENT_METRICS = [
+    { key: 'requests_completed', label: 'Requests completed', direction: 'max', format: (v, r) => `${v}/${r.total_requests ?? 0}` },
+    { key: 'total_steps', label: 'Simulation steps', direction: 'min', format: v => v },
+    { key: 'avg_service_time', label: 'Avg service time', direction: 'min', format: v => `${Number(v).toFixed(1)}` },
+    { key: 'resource_waits', label: 'Resource waits', direction: 'min', format: v => v },
+    { key: 'deadlocks_detected', label: 'Deadlocks detected', direction: 'min', format: v => v },
+    { key: 'successful_recoveries', label: 'Successful recoveries', direction: null, format: v => v },
+    { key: 'collisions_prevented', label: 'Collisions prevented', direction: null, format: v => v },
+    { key: 'total_path_length', label: 'Total path length', direction: 'min', format: v => v },
+    { key: 'agent_utilization', label: 'Fleet utilization', direction: 'max', format: v => `${v}%` },
+];
+
+let simulation = new HospitalitySimulation('bistro_narrow_aisle', 'full', 120);
+let playbackTimer = null;
+let experimentHistory = [];
+
+function selectedMapId() {
+    return document.getElementById('map-select')?.value || 'bistro_narrow_aisle';
+}
+
+function selectedStrategy() {
+    return document.getElementById('strategy-select')?.value || 'full';
+}
+
+function selectedSpeedMs() {
+    const speed = Number(document.getElementById('speed-select')?.value || 2);
+    return SPEED_DELAY_MS[speed] || 300;
+}
+
+function stopPlayback() {
+    if (playbackTimer !== null) {
+        window.clearInterval(playbackTimer);
+        playbackTimer = null;
+    }
+}
+
+function startPlayback() {
+    stopPlayback();
+    playbackTimer = window.setInterval(() => {
+        const state = simulation.step();
+        renderState(state);
+        if (['completed', 'max_steps_reached', 'deadlocked', 'paused'].includes(state.status)) {
+            stopPlayback();
+            updateControlButtons(state);
+        }
+    }, selectedSpeedMs());
+}
+
+function showView(view) {
+    const isExperiments = view === 'experiments';
+    const isBuilder = view === 'scenario-builder';
+    const hideSimulation = isExperiments || isBuilder;
+
+    document.getElementById('simulation-view')?.classList.toggle('hidden', hideSimulation);
+    document.getElementById('experiments-view')?.classList.toggle('hidden', !isExperiments);
+    document.getElementById('scenario-builder-view')?.classList.toggle('hidden', !isBuilder);
+
+    document.querySelectorAll('.nav-item[data-view]').forEach(item => {
+        item.classList.toggle('active', item.dataset.view === view);
+    });
+}
+
+function populateRequestTargets(state) {
+    const select = document.getElementById('new-request-target');
+    if (!select) return;
+    const prev = select.value;
+    select.replaceChildren(
+        ...(state.targets || []).map(target => {
+            const option = document.createElement('option');
+            option.value = target.id;
+            option.textContent = target.label;
+            return option;
+        })
+    );
+    if (state.targets?.some(t => t.id === prev)) {
+        select.value = prev;
+    }
+}
+
+function renderState(state) {
+    renderCanvas(state);
+    renderHeaderMeta(state);
+    renderOperationsPanels(state);
+    renderMetrics(state.metrics || {});
+    renderEvents(state.events || []);
+    updateControlButtons(state);
+}
+
+function renderHeaderMeta(state) {
+    const badge = document.getElementById('facility-badge');
+    if (badge) {
+        const isHotel = state.facility_type === 'hotel';
+        badge.textContent = isHotel ? 'Hotel' : 'Restaurant';
+        badge.classList.toggle('hotel', isHotel);
+    }
+
+    const name = document.getElementById('scenario-name');
+    if (name) name.textContent = state.map_name;
+
+    const dims = document.getElementById('grid-dimensions');
+    if (dims) dims.textContent = `${state.grid_width}×${state.grid_height} Grid`;
+
+    const simState = document.getElementById('simulation-state');
+    if (simState) {
+        simState.textContent = `${state.status.replaceAll('_', ' ')} · Step ${state.current_step}`;
+    }
+
+    const summary = document.getElementById('map-summary');
+    if (summary) {
+        summary.textContent = state.description || '';
+    }
+}
+
+function renderCanvas(state) {
+    const canvas = document.getElementById('hospitalityCanvas');
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return;
+
+    const width = state.grid_width;
+    const height = state.grid_height;
+    const cell = Math.max(30, Math.min(50, Math.floor(620 / Math.max(width, height))));
+    canvas.width = width * cell;
+    canvas.height = height * cell;
+
+    // Background
+    ctx.fillStyle = '#0a0a0b';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Subtle congestion heat tint
+    (state.hotspots || []).forEach(spot => {
+        const alpha = Math.min(0.24, 0.05 + spot.count * 0.025);
+        ctx.fillStyle = `rgba(212, 173, 98, ${alpha})`;
+        ctx.fillRect(spot.x * cell, spot.y * cell, cell, cell);
+    });
+
+    // Grid lines
+    ctx.strokeStyle = '#242428';
+    ctx.lineWidth = 1;
+    for (let x = 0; x <= width; x += 1) {
+        ctx.beginPath();
+        ctx.moveTo(x * cell, 0);
+        ctx.lineTo(x * cell, canvas.height);
+        ctx.stroke();
+    }
+    for (let y = 0; y <= height; y += 1) {
+        ctx.beginPath();
+        ctx.moveTo(0, y * cell);
+        ctx.lineTo(canvas.width, y * cell);
+        ctx.stroke();
+    }
+
+    // Service Targets (Table / Room access pads)
+    (state.targets || []).forEach(target => {
+        const pad = cell * 0.12;
+        ctx.fillStyle = '#142a38';
+        ctx.fillRect(target.x * cell + pad, target.y * cell + pad, cell - pad * 2, cell - pad * 2);
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(target.x * cell + pad, target.y * cell + pad, cell - pad * 2, cell - pad * 2);
+
+        ctx.fillStyle = '#7dd3fc';
+        ctx.font = `600 ${Math.max(9, Math.floor(cell * 0.24))}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(target.id, target.x * cell + cell / 2, target.y * cell + cell / 2);
+    });
+
+    // Obstacles (Walls, Counters, Tables, Rooms)
+    (state.obstacles || []).forEach(obs => {
+        const pad = cell * 0.08;
+        const size = cell - pad * 2;
+        const x = obs.x * cell + pad;
+        const y = obs.y * cell + pad;
+        if (obs.kind === 'table' || obs.kind === 'room') {
+            ctx.fillStyle = '#5a4634';
+            ctx.fillRect(x, y, size, size);
+            ctx.strokeStyle = '#a47e53';
+            ctx.lineWidth = 1.2;
+            ctx.strokeRect(x, y, size, size);
+        } else if (obs.kind === 'counter') {
+            ctx.fillStyle = '#3d3744';
+            ctx.fillRect(x, y, size, size);
+            ctx.strokeStyle = '#716582';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(x, y, size, size);
+        } else {
+            ctx.fillStyle = '#2d2a2e';
+            ctx.fillRect(x, y, size, size);
+            ctx.strokeStyle = '#4a454d';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(x, y, size, size);
+        }
+
+        if (obs.label) {
+            ctx.fillStyle = '#f5e7ce';
+            ctx.font = `600 ${Math.max(8, Math.floor(cell * 0.21))}px sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(obs.label.slice(0, 6), obs.x * cell + cell / 2, obs.y * cell + cell / 2);
+        }
+    });
+
+    // Shared Resource Stations
+    (state.stations || []).forEach(station => {
+        const pad = cell * 0.1;
+        const size = cell - pad * 2;
+        const x = station.x * cell + pad;
+        const y = station.y * cell + pad;
+        const busy = station.activeAgentIds.length >= station.capacity;
+
+        ctx.fillStyle = busy ? '#581c87' : '#3b1c5a';
+        ctx.fillRect(x, y, size, size);
+        ctx.strokeStyle = busy ? '#e879f9' : '#a855f7';
+        ctx.lineWidth = 1.6;
+        ctx.strokeRect(x, y, size, size);
+
+        ctx.fillStyle = '#f5d0fe';
+        ctx.font = `bold ${Math.max(11, Math.floor(cell * 0.32))}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(station.code, station.x * cell + cell / 2, station.y * cell + cell * 0.44);
+
+        ctx.fillStyle = '#e9d5ff';
+        ctx.font = `600 ${Math.max(8, Math.floor(cell * 0.2))}px sans-serif`;
+        ctx.fillText(`${station.activeAgentIds.length}/${station.capacity}`, station.x * cell + cell / 2, station.y * cell + cell * 0.78);
+    });
+
+    // Planned paths (subtle dashed lines)
+    (state.agents || []).forEach(agent => {
+        if (!agent.plannedPath || !agent.plannedPath.length) return;
+        ctx.save();
+        ctx.strokeStyle = agent.phase === 'to_target' ? 'rgba(212, 173, 98, 0.42)' : 'rgba(56, 189, 248, 0.38)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(agent.x * cell + cell / 2, agent.y * cell + cell / 2);
+        agent.plannedPath.forEach(pt => {
+            ctx.lineTo(pt.x * cell + cell / 2, pt.y * cell + cell / 2);
+        });
+        ctx.stroke();
+        ctx.restore();
+    });
+
+    // Service Agents
+    (state.agents || []).forEach(agent => {
+        const cx = agent.x * cell + cell / 2;
+        const cy = agent.y * cell + cell / 2;
+        const radius = cell * 0.31;
+        const color = AGENT_COLORS[agent.status] || AGENT_COLORS.idle;
+
+        if (agent.status === 'deadlocked') {
+            ctx.beginPath();
+            ctx.strokeStyle = 'rgba(248, 113, 113, 0.85)';
+            ctx.lineWidth = 3;
+            ctx.arc(cx, cy, radius + 4, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+
+        ctx.beginPath();
+        ctx.fillStyle = color;
+        ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = '#0a0a0b';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        ctx.fillStyle = '#0a0a0b';
+        ctx.font = `bold ${Math.max(10, Math.floor(cell * 0.28))}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(agent.id, cx, cy);
+
+        // Carrying badge
+        if (agent.carryingLabel) {
+            ctx.beginPath();
+            ctx.fillStyle = '#fef08a';
+            ctx.arc(cx + radius * 0.72, cy - radius * 0.72, Math.max(3.5, cell * 0.1), 0, Math.PI * 2);
+            ctx.fill();
+        }
+    });
+}
+
+function renderOperationsPanels(state) {
+    const reqSummary = document.getElementById('requests-summary');
+    const completedCount = (state.requests || []).filter(r => r.status === 'completed').length;
+    if (reqSummary) reqSummary.textContent = `${completedCount} / ${state.requests.length} done`;
+
+    const reqList = document.getElementById('requests-list');
+    if (reqList) {
+        reqList.innerHTML = (state.requests || [])
+            .slice()
+            .sort((a, b) => (a.status === 'completed') - (b.status === 'completed') || a.priority - b.priority)
+            .map(req => {
+                const station = state.stations.find(s => s.id === req.stationId);
+                return `<div class="ops-item">
+                    <div class="ops-item-top">
+                        <span class="ops-item-title">${req.id} · ${req.label}</span>
+                        <span class="ops-pill ${req.status}">${req.status.replace('_', ' ')}</span>
+                    </div>
+                    <div class="ops-item-meta">
+                        <span>${station ? station.code : req.stationId} → ${req.targetId} · ${req.assignedAgentId || 'Unassigned'}</span>
+                        <span class="ops-pill ${req.priority === 1 ? 'vip' : ''}">P${req.priority}</span>
+                    </div>
+                </div>`;
+            })
+            .join('');
+    }
+
+    const stationsSummary = document.getElementById('stations-summary');
+    if (stationsSummary) stationsSummary.textContent = `${state.stations.length} stations`;
+
+    const stationsList = document.getElementById('stations-list');
+    if (stationsList) {
+        stationsList.innerHTML = (state.stations || [])
+            .map(station => {
+                const activeText = station.activeAgentIds.length ? station.activeAgentIds.join(', ') : 'Available';
+                const queueText = station.queueAgentIds.length ? ` · Queue: ${station.queueAgentIds.join(', ')}` : '';
+                return `<div class="ops-item">
+                    <div class="ops-item-top">
+                        <span class="ops-item-title">[${station.code}] ${station.name}</span>
+                        <span class="ops-pill ${station.activeAgentIds.length >= station.capacity ? 'waiting' : 'completed'}">${station.activeAgentIds.length}/${station.capacity}</span>
+                    </div>
+                    <div class="ops-item-meta">
+                        <span>Active: ${activeText}${queueText}</span>
+                        <span>Served: ${station.totalServed}</span>
+                    </div>
+                </div>`;
+            })
+            .join('');
+    }
+
+    const agentsSummary = document.getElementById('agents-summary');
+    const activeAgents = (state.agents || []).filter(a => a.phase !== 'idle').length;
+    if (agentsSummary) agentsSummary.textContent = `${activeAgents}/${state.agents.length} busy`;
+
+    const agentsList = document.getElementById('agents-list');
+    if (agentsList) {
+        agentsList.innerHTML = (state.agents || [])
+            .map(agent => {
+                const taskCopy = agent.assignedRequestId
+                    ? `${agent.assignedRequestId} (${agent.phase.replace('_', ' ')})`
+                    : 'Idle / Staging';
+                return `<div class="ops-item ${agent.status === 'deadlocked' ? 'is-deadlocked' : ''}">
+                    <div class="ops-item-top">
+                        <span class="ops-item-title">${agent.id} · ${agent.role}</span>
+                        <span class="ops-pill ${agent.status}">${agent.status}</span>
+                    </div>
+                    <div class="ops-item-meta">
+                        <span>${taskCopy}</span>
+                        <span>(${agent.x}, ${agent.y}) · P${agent.priority}</span>
+                    </div>
+                </div>`;
+            })
+            .join('');
+    }
+}
+
+function renderMetrics(metrics) {
+    const map = {
+        'total-steps': metrics.total_steps ?? 0,
+        'requests-completed': `${metrics.requests_completed ?? 0}/${metrics.total_requests ?? 0}`,
+        'completion-rate': `${metrics.completion_rate ?? 0}%`,
+        'avg-service-time': Number(metrics.avg_service_time ?? 0).toFixed(1),
+        'resource-waits': metrics.resource_waits ?? 0,
+        'waiting-agents': metrics.waiting_agents ?? 0,
+        deadlocks: metrics.deadlocks_detected ?? 0,
+        recoveries: `${metrics.successful_recoveries ?? 0}/${metrics.recovery_attempts ?? 0}`,
+        collisions: metrics.collisions_prevented ?? 0,
+        'path-length': metrics.total_path_length ?? 0,
+        'agent-utilization': `${metrics.agent_utilization ?? 0}%`,
+    };
+    Object.entries(map).forEach(([id, value]) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = value;
+    });
+}
+
+function renderEvents(events) {
+    const body = document.getElementById('event-log-body');
+    if (!body) return;
+    if (!events.length) {
+        body.innerHTML = '<span>No events yet.</span>';
+        return;
+    }
+    body.innerHTML = events
+        .map(event => `<div class="event-item event-${event.kind}">[Step ${event.step}] ${event.message}</div>`)
+        .join('');
+}
+
+function updateControlButtons(state) {
+    const terminal = ['completed', 'max_steps_reached', 'deadlocked'].includes(state.status);
+    const isPlaying = playbackTimer !== null;
+    const isPaused = state.status === 'paused';
+
+    const runBtn = document.getElementById('run-simulation');
+    const stepBtn = document.getElementById('step-simulation');
+    const pauseBtn = document.getElementById('pause-simulation');
+    const resumeBtn = document.getElementById('resume-simulation');
+
+    if (runBtn) runBtn.disabled = isPlaying || terminal || isPaused;
+    if (stepBtn) stepBtn.disabled = isPlaying || terminal;
+    if (pauseBtn) pauseBtn.disabled = !isPlaying;
+    if (resumeBtn) resumeBtn.disabled = isPlaying || !isPaused || terminal;
+}
+
+function handleLoadMap() {
+    stopPlayback();
+    const state = simulation.load(selectedMapId(), selectedStrategy(), 120);
+    populateRequestTargets(state);
+    renderState(state);
+}
+
+function handleAddRequest() {
+    const targetId = document.getElementById('new-request-target')?.value || null;
+    const priority = Number(document.getElementById('new-request-priority')?.value || 2);
+    simulation.injectRequest({ targetId, priority });
+    renderState(simulation.getState());
+}
+
+function handleRunComparison() {
+    const mapId = document.getElementById('experiment-scenario')?.value || 'bistro_narrow_aisle';
+    const map = getHospitalityMap(mapId);
+    const copy = document.getElementById('experiment-progress-copy');
+    const bar = document.getElementById('experiment-progress-bar');
+
+    if (bar) bar.classList.add('is-running');
+    const results = runStrategyComparison(mapId, 120);
+    if (bar) bar.classList.remove('is-running');
+    if (copy) {
+        copy.textContent = `Comparison complete for ${map?.name || mapId} (${map?.facilityType || 'hospitality'}).`;
+    }
+
+    renderExperimentResults(results);
+    experimentHistory.unshift({
+        mapName: map?.name || mapId,
+        bestStrategy: HOSPITALITY_STRATEGIES.find(s => results[s]?.status === 'completed') || 'full',
+        results,
+    });
+    experimentHistory = experimentHistory.slice(0, 6);
+    renderExperimentHistory();
+}
+
+function orderedResults(results) {
+    return HOSPITALITY_STRATEGIES.filter(s => results[s]).map(s => results[s]);
+}
+
+function bestValueFor(ordered, def) {
+    if (!def.direction || !ordered.length) return null;
+    if (def.key === 'successful_recoveries' && !ordered.some(r => r.deadlocks_detected > 0)) return null;
+    const values = ordered.map(r => Number(r[def.key] ?? 0));
+    return def.direction === 'min' ? Math.min(...values) : Math.max(...values);
+}
+
+function renderExperimentResults(results) {
+    const ordered = orderedResults(results);
+
+    const summary = document.getElementById('experiment-summary');
+    if (summary) {
+        summary.innerHTML = EXPERIMENT_METRICS.slice(0, 6)
+            .map(def => {
+                const best = bestValueFor(ordered, def);
+                const vals = ordered.map(r => Number(r[def.key] ?? 0));
+                const rep = def.direction === 'max' ? Math.max(...vals) : Math.min(...vals);
+                const winner = ordered.find(r => Number(r[def.key] ?? 0) === rep);
+                const formatted = def.format(rep, winner || ordered[0]);
+                return `<div class="metric-card experiment-metric-card">
+                    <div class="metric-value">${formatted}</div>
+                    <div class="metric-label">${def.label}</div>
+                    <div class="metric-caption">${best === null ? 'INFO' : `BEST · ${(winner?.strategy || 'full').toUpperCase()}`}</div>
+                </div>`;
+            })
+            .join('');
+    }
+
+    const tbody = document.querySelector('#experiment-table tbody');
+    if (tbody) {
+        tbody.innerHTML = EXPERIMENT_METRICS.map(def => {
+            const best = bestValueFor(ordered, def);
+            const cells = HOSPITALITY_STRATEGIES.map(strategy => {
+                const res = results[strategy];
+                if (!res) return '<td>—</td>';
+                const val = Number(res[def.key] ?? 0);
+                const isBest = best !== null && val === best;
+                return `<td class="${isBest ? 'best-value' : ''}">${def.format(val, res)}</td>`;
+            }).join('');
+            return `<tr><th scope="row"><span>${def.label}</span><small class="metric-status">${def.direction ? def.direction.toUpperCase() : 'INFO'}</small></th>${cells}</tr>`;
+        }).join('');
+    }
+
+    const charts = document.getElementById('experiment-charts');
+    if (charts) {
+        const chartDefs = [
+            { key: 'requests_completed', label: 'Requests completed', direction: 'max' },
+            { key: 'total_steps', label: 'Simulation steps', direction: 'min' },
+            { key: 'deadlocks_detected', label: 'Deadlocks detected', direction: 'min' },
+            { key: 'successful_recoveries', label: 'Successful recoveries', direction: null },
+        ];
+        charts.innerHTML = chartDefs
+            .map(def => {
+                const max = Math.max(...ordered.map(r => Number(r[def.key] ?? 0)), 1);
+                const best = bestValueFor(ordered, def);
+                const rows = ordered
+                    .map(res => {
+                        const val = Number(res[def.key] ?? 0);
+                        const width = Math.max(4, (val / max) * 100);
+                        const isBest = best !== null && val === best;
+                        return `<div class="chart-row">
+                            <span class="strategy-label">${res.strategy.toUpperCase()}</span>
+                            <div class="chart-track"><div class="chart-bar strategy-${res.strategy} ${isBest ? 'best-bar' : ''}" style="width:${width}%"></div></div>
+                            <strong>${val}</strong>
+                        </div>`;
+                    })
+                    .join('');
+                return `<div class="mini-chart"><div class="mini-chart-title"><span>${def.label}</span><small>${def.direction ? def.direction.toUpperCase() : 'COUNT'}</small></div>${rows}</div>`;
+            })
+            .join('');
+    }
+}
+
+function renderExperimentHistory() {
+    const container = document.getElementById('experiment-history-list');
+    if (!container) return;
+    if (!experimentHistory.length) {
+        container.innerHTML = '<span class="table-empty">No experiment runs yet.</span>';
+        return;
+    }
+    container.innerHTML = experimentHistory
+        .map(entry => {
+            const full = entry.results.full;
+            return `<div class="history-row">
+                <span>${entry.mapName}</span>
+                <span>Best: ${entry.bestStrategy.toUpperCase()}</span>
+                <span>${full.requests_completed}/${full.total_requests} served</span>
+                <span>${full.total_steps} steps (FULL)</span>
+            </div>`;
+        })
+        .join('');
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('.nav-item[data-view]').forEach(button => {
+        button.addEventListener('click', () => showView(button.dataset.view));
+    });
+
+    document.getElementById('map-select')?.addEventListener('change', handleLoadMap);
+    document.getElementById('load-map')?.addEventListener('click', handleLoadMap);
+
+    document.getElementById('strategy-select')?.addEventListener('change', event => {
+        simulation.setStrategy(event.target.value);
+        simulation.logEvent(`Switched coordination strategy to ${event.target.value.toUpperCase()}`);
+        renderState(simulation.getState());
+    });
+
+    document.getElementById('run-simulation')?.addEventListener('click', () => {
+        startPlayback();
+        updateControlButtons(simulation.getState());
+    });
+
+    document.getElementById('step-simulation')?.addEventListener('click', () => {
+        stopPlayback();
+        renderState(simulation.step());
+    });
+
+    document.getElementById('pause-simulation')?.addEventListener('click', () => {
+        stopPlayback();
+        renderState(simulation.pause());
+    });
+
+    document.getElementById('resume-simulation')?.addEventListener('click', () => {
+        simulation.resume();
+        startPlayback();
+        updateControlButtons(simulation.getState());
+    });
+
+    document.getElementById('reset-simulation')?.addEventListener('click', () => {
+        stopPlayback();
+        const state = simulation.reset();
+        populateRequestTargets(state);
+        renderState(state);
+    });
+
+    document.getElementById('speed-select')?.addEventListener('change', () => {
+        if (playbackTimer !== null) startPlayback();
+    });
+
+    document.getElementById('add-request-btn')?.addEventListener('click', handleAddRequest);
+    document.getElementById('clear-events')?.addEventListener('click', () => {
+        simulation.events = [];
+        renderEvents([]);
+    });
+
+    document.getElementById('run-comparison')?.addEventListener('click', handleRunComparison);
+
+    const initial = simulation.getState();
+    populateRequestTargets(initial);
+    renderState(initial);
+});

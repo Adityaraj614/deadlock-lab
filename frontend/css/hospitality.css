@@ -1,0 +1,307 @@
+/* ==========================================================================
+   Hospitality Lab - Workspace Extensions
+   Built on top of global.css and workspace.css (black-and-gold theme)
+   ========================================================================== */
+
+.hospitality-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    border: 1px solid rgba(212, 173, 98, 0.45);
+    color: var(--gold-light);
+    background: rgba(212, 173, 98, 0.1);
+}
+
+.hospitality-badge.hotel {
+    border-color: rgba(56, 189, 248, 0.45);
+    color: #7dd3fc;
+    background: rgba(56, 189, 248, 0.1);
+}
+
+.hospitality-map-summary {
+    margin-top: 0.5rem;
+    padding: 0.55rem 0.65rem;
+    background: var(--bg-card);
+    border: 1px solid var(--border-default);
+    border-radius: 4px;
+    font-size: 0.74rem;
+    line-height: 1.45;
+    color: var(--text-secondary);
+}
+
+.hospitality-stage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 310px;
+    gap: 0.75rem;
+    align-items: stretch;
+    margin-bottom: 0.75rem;
+}
+
+.hospitality-stage .main-simulation {
+    margin-bottom: 0;
+    min-height: 360px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+}
+
+.hospitality-ops-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    min-width: 0;
+}
+
+.ops-card {
+    background-color: var(--bg-card);
+    border: 1px solid var(--border-default);
+    border-radius: 4px;
+    padding: 0.7rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.ops-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.ops-card-title {
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--gold);
+}
+
+.ops-count {
+    font-size: 0.68rem;
+    color: var(--text-secondary);
+}
+
+.btn-mini {
+    padding: 0.25rem 0.55rem;
+    font-size: 0.7rem;
+    font-weight: 600;
+    border-radius: 4px;
+    border: 1px solid rgba(212, 173, 98, 0.55);
+    background: rgba(212, 173, 98, 0.14);
+    color: var(--gold-light);
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.btn-mini:hover:not(:disabled) {
+    background: rgba(212, 173, 98, 0.26);
+    border-color: var(--gold);
+}
+
+.btn-mini:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.ops-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    max-height: 170px;
+    overflow-y: auto;
+    padding-right: 2px;
+}
+
+.ops-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    padding: 0.45rem 0.55rem;
+    background: var(--bg-canvas);
+    border: 1px solid var(--border-default);
+    border-radius: 4px;
+    font-size: 0.74rem;
+}
+
+.ops-item.is-deadlocked {
+    border-color: rgba(248, 113, 113, 0.65);
+    background: rgba(248, 113, 113, 0.08);
+}
+
+.ops-item-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+}
+
+.ops-item-title {
+    font-weight: 600;
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ops-item-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+    font-size: 0.68rem;
+    color: var(--text-secondary);
+}
+
+.ops-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.1rem 0.42rem;
+    border-radius: 999px;
+    font-size: 0.62rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    border: 1px solid var(--border-default);
+    color: var(--text-secondary);
+}
+
+.ops-pill.vip {
+    color: #fbbf24;
+    border-color: rgba(251, 191, 36, 0.45);
+    background: rgba(251, 191, 36, 0.12);
+}
+
+.ops-pill.pending {
+    color: #cbd5e1;
+    border-color: rgba(148, 163, 184, 0.4);
+}
+
+.ops-pill.assigned,
+.ops-pill.moving {
+    color: #38bdf8;
+    border-color: rgba(56, 189, 248, 0.45);
+}
+
+.ops-pill.picking_up,
+.ops-pill.serving {
+    color: #c084fc;
+    border-color: rgba(192, 132, 252, 0.45);
+}
+
+.ops-pill.delivering {
+    color: var(--gold-light);
+    border-color: rgba(212, 173, 98, 0.5);
+}
+
+.ops-pill.completed {
+    color: #34d399;
+    border-color: rgba(16, 185, 129, 0.5);
+}
+
+.ops-pill.waiting {
+    color: #fbbf24;
+    border-color: rgba(245, 158, 11, 0.5);
+}
+
+.ops-pill.deadlocked {
+    color: #f87171;
+    border-color: rgba(248, 113, 113, 0.6);
+    background: rgba(248, 113, 113, 0.14);
+}
+
+.canvas-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    padding: 0.55rem 0.75rem;
+    border-top: 1px solid var(--border-default);
+    background: rgba(16, 16, 16, 0.85);
+    font-size: 0.7rem;
+    color: var(--text-secondary);
+}
+
+.legend-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.legend-swatch {
+    width: 11px;
+    height: 11px;
+    border-radius: 3px;
+    display: inline-block;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.legend-swatch.circle {
+    border-radius: 999px;
+}
+
+.request-quick-form {
+    display: grid;
+    grid-template-columns: 1fr 1fr auto;
+    gap: 0.35rem;
+    align-items: center;
+}
+
+.request-quick-form select {
+    background: var(--bg-canvas);
+    color: var(--text-primary);
+    border: 1px solid var(--border-default);
+    border-radius: 4px;
+    padding: 0.28rem 0.4rem;
+    font-size: 0.72rem;
+}
+
+.event-item {
+    padding: 0.22rem 0;
+    border-bottom: 1px solid rgba(48, 48, 48, 0.45);
+    font-size: 0.76rem;
+    color: var(--text-secondary);
+}
+
+.event-item.event-deadlock {
+    color: #f87171;
+}
+
+.event-item.event-recovery {
+    color: #fbbf24;
+}
+
+.event-item.event-success {
+    color: #34d399;
+}
+
+.nav-item.is-future {
+    opacity: 0.72;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.nav-item-tag {
+    font-size: 0.6rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--gold);
+    border: 1px solid rgba(212, 173, 98, 0.35);
+    border-radius: 999px;
+    padding: 0.08rem 0.4rem;
+}
+
+@media (max-width: 1120px) {
+    .hospitality-stage {
+        grid-template-columns: 1fr;
+    }
+
+    .ops-list {
+        max-height: 140px;
+    }
+}

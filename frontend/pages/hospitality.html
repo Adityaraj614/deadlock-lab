@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Deadlock Lab - Hospitality Lab</title>
+    <link rel="stylesheet" href="../css/global.css">
+    <link rel="stylesheet" href="../css/workspace.css">
+    <link rel="stylesheet" href="../css/hospitality.css">
+</head>
+<body>
+    <div class="app-container">
+
+        <!-- A. Top Navbar -->
+        <header class="warehouse-header">
+            <div class="navbar-left">
+                <a href="../index.html" class="logo">
+                    <span class="logo-word">Deadlock</span> <span class="logo-lab">Lab</span>
+                </a>
+            </div>
+            <div class="navbar-center">
+                <h1 class="page-title">Hospitality Lab</h1>
+            </div>
+            <div class="navbar-right">
+                <span class="api-status-indicator" title="Interactive local prototype engine">
+                    <span class="status-dot connected" id="engine-status-dot"></span>
+                    <span class="status-text" id="engine-status-text">Local Prototype</span>
+                </span>
+            </div>
+        </header>
+
+        <!-- B. Main Layout -->
+        <main class="main-layout">
+
+            <!-- C. Left Sidebar -->
+            <aside class="grid-area" role="navigation" aria-label="Hospitality Lab navigation">
+                <div class="nav-sections">
+                    <div class="nav-section">
+                        <div class="nav-section-title">Workspace</div>
+                        <div class="nav-items">
+                            <button class="nav-item active" data-view="simulation">Simulation</button>
+                            <button class="nav-item" data-view="experiments">Experiments</button>
+                            <button class="nav-item is-future" data-view="scenario-builder" title="Planned for a future milestone">
+                                <span>Scenario Builder</span>
+                                <span class="nav-item-tag">Soon</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Map & Coordination Selection -->
+                <div class="scenario-section">
+                    <div class="nav-section-title">Environment</div>
+                    <div class="scenario-controls">
+                        <label for="map-select">Hospitality map</label>
+                        <select class="scenario-select" id="map-select">
+                            <optgroup label="Restaurant Operations (Priority 1)">
+                                <option value="bistro_narrow_aisle" selected>Bistro Narrow Aisle (9×9)</option>
+                                <option value="busy_dining_hall">Busy Dining Hall (12×10)</option>
+                                <option value="kitchen_rush_hour">Kitchen Rush Hour (12×12)</option>
+                            </optgroup>
+                            <optgroup label="Hotel Operations (Priority 2)">
+                                <option value="hotel_corridor_crossing">Hotel Corridor Crossing (11×7)</option>
+                                <option value="grand_hotel_atrium">Grand Hotel Floor (14×11)</option>
+                            </optgroup>
+                        </select>
+
+                        <label for="strategy-select">Coordination</label>
+                        <select class="scenario-select" id="strategy-select" aria-label="Coordination strategy">
+                            <option value="full">FULL coordination</option>
+                            <option value="priority">Priority only</option>
+                            <option value="reservation">Reservation only</option>
+                            <option value="deadlock">Deadlock-aware</option>
+                        </select>
+                    </div>
+                    <div class="hospitality-map-summary" id="map-summary">
+                        Select a Restaurant or Hotel map and click Load Map or Run to watch agents coordinate.
+                    </div>
+                </div>
+            </aside>
+
+            <!-- D. Main Content Area -->
+            <main class="main-content" role="main">
+                <!-- Simulation View -->
+                <div id="simulation-view">
+                    <div class="workspace-header">
+                        <h2>Service Coordination Simulation</h2>
+                        <div class="scenario-info">
+                            <span class="hospitality-badge" id="facility-badge">Restaurant</span>
+                            <span class="scenario-name" id="scenario-name">Bistro Narrow Aisle</span>
+                            <span class="grid-dimensions" id="grid-dimensions">9×9 Grid</span>
+                            <span class="simulation-state" id="simulation-state">Ready</span>
+                        </div>
+                    </div>
+
+                    <!-- Stage: Canvas + Operations Panel -->
+                    <div class="hospitality-stage">
+                        <div class="main-simulation">
+                            <div class="canvas-wrapper">
+                                <canvas id="hospitalityCanvas" aria-label="Hospitality facility grid visualization"></canvas>
+                            </div>
+                            <div class="canvas-legend" aria-label="Map legend">
+                                <span class="legend-chip"><span class="legend-swatch" style="background:#3f3a36;"></span>Wall / Counter</span>
+                                <span class="legend-chip"><span class="legend-swatch" style="background:#5a4634;"></span>Table / Room</span>
+                                <span class="legend-chip"><span class="legend-swatch" style="background:#7e22ce;"></span>Shared Station (K/B/D/E/L/F)</span>
+                                <span class="legend-chip"><span class="legend-swatch" style="background:#1e3a4c;"></span>Service Target</span>
+                                <span class="legend-chip"><span class="legend-swatch circle" style="background:#38bdf8;"></span>To Station</span>
+                                <span class="legend-chip"><span class="legend-swatch circle" style="background:#d4ad62;"></span>Delivering</span>
+                                <span class="legend-chip"><span class="legend-swatch circle" style="background:#c084fc;"></span>At Station</span>
+                                <span class="legend-chip"><span class="legend-swatch circle" style="background:#f59e0b;"></span>Waiting</span>
+                                <span class="legend-chip"><span class="legend-swatch circle" style="background:#f87171;"></span>Deadlocked</span>
+                            </div>
+                        </div>
+
+                        <aside class="hospitality-ops-panel" aria-label="Live hospitality operations">
+                            <!-- Customer Requests Queue -->
+                            <section class="ops-card">
+                                <div class="ops-card-header">
+                                    <span class="ops-card-title">Customer Requests</span>
+                                    <span class="ops-count" id="requests-summary">0 / 0 done</span>
+                                </div>
+                                <div class="request-quick-form">
+                                    <select id="new-request-target" aria-label="Select target table or room"></select>
+                                    <select id="new-request-priority" aria-label="Select request priority">
+                                        <option value="1">VIP (P1)</option>
+                                        <option value="2" selected>Standard (P2)</option>
+                                    </select>
+                                    <button class="btn-mini" id="add-request-btn" type="button">+ Add</button>
+                                </div>
+                                <div class="ops-list" id="requests-list"></div>
+                            </section>
+
+                            <!-- Shared Resource Stations -->
+                            <section class="ops-card">
+                                <div class="ops-card-header">
+                                    <span class="ops-card-title">Shared Resources</span>
+                                    <span class="ops-count" id="stations-summary">0 stations</span>
+                                </div>
+                                <div class="ops-list" id="stations-list"></div>
+                            </section>
+
+                            <!-- Service Agents -->
+                            <section class="ops-card">
+                                <div class="ops-card-header">
+                                    <span class="ops-card-title">Service Agents</span>
+                                    <span class="ops-count" id="agents-summary">0 active</span>
+                                </div>
+                                <div class="ops-list" id="agents-list"></div>
+                            </section>
+                        </aside>
+                    </div>
+
+                    <!-- Simulation Controls -->
+                    <div class="controls-section">
+                        <div class="section-title">Simulation Controls</div>
+                        <div class="action-btns">
+                            <button class="btn-action" id="load-map">Load Map</button>
+                            <button class="btn-action" id="run-simulation">Run</button>
+                            <button class="btn-action" id="step-simulation">Step</button>
+                            <button class="btn-action" id="pause-simulation" disabled>Pause</button>
+                            <button class="btn-action" id="resume-simulation" disabled>Resume</button>
+                            <button class="btn-action" id="reset-simulation">Reset</button>
+                        </div>
+                        <div class="speed-control">
+                            <span class="label">Speed</span>
+                            <select id="speed-select">
+                                <option value="1">1x</option>
+                                <option value="2" selected>2x</option>
+                                <option value="5">5x</option>
+                                <option value="10">10x</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Metrics Panel -->
+                    <div class="metrics-grid" id="metrics-panel">
+                        <div class="metric-card">
+                            <div class="metric-value" id="total-steps">0</div>
+                            <div class="metric-label">Steps</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-value" id="requests-completed">0/0</div>
+                            <div class="metric-label">Requests<br>Completed</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-value" id="completion-rate">0%</div>
+                            <div class="metric-label">Completion<br>Rate</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-value" id="avg-service-time">0.0</div>
+                            <div class="metric-label">Avg Service<br>Time</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-value" id="resource-waits">0</div>
+                            <div class="metric-label">Resource<br>Waits</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-value" id="waiting-agents">0</div>
+                            <div class="metric-label">Waiting</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-value" id="deadlocks">0</div>
+                            <div class="metric-label">Deadlocks</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-value" id="recoveries">0/0</div>
+                            <div class="metric-label">Recoveries</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-value" id="collisions">0</div>
+                            <div class="metric-label">Collisions<br>Prevented</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-value" id="path-length">0</div>
+                            <div class="metric-label">Path<br>Length</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-value" id="agent-utilization">0%</div>
+                            <div class="metric-label">Fleet<br>Utilization</div>
+                        </div>
+                    </div>
+
+                    <!-- Event Log -->
+                    <div class="event-log-section" id="event-log-section">
+                        <div class="event-log-header">
+                            <span class="event-log-title">Event Log</span>
+                            <button id="clear-events" aria-label="Clear event log">X</button>
+                        </div>
+                        <div class="event-log-body" id="event-log-body">
+                            <span>Ready — click Run or Step to simulate service coordination.</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Experiments View -->
+                <section id="experiments-view" class="experiments-view hidden" aria-labelledby="experiments-title">
+                    <div class="workspace-header">
+                        <h2 id="experiments-title">Coordination Strategy Experiments</h2>
+                        <div class="scenario-info">
+                            <span class="scenario-name">Compare coordination strategies</span>
+                            <span class="grid-dimensions">Hospitality metrics</span>
+                        </div>
+                    </div>
+
+                    <div class="experiment-config">
+                        <div class="experiment-field">
+                            <label for="experiment-scenario">Hospitality map</label>
+                            <select id="experiment-scenario" class="scenario-select">
+                                <optgroup label="Restaurant Operations">
+                                    <option value="bistro_narrow_aisle" selected>Bistro Narrow Aisle</option>
+                                    <option value="busy_dining_hall">Busy Dining Hall</option>
+                                    <option value="kitchen_rush_hour">Kitchen Rush Hour</option>
+                                </optgroup>
+                                <optgroup label="Hotel Operations">
+                                    <option value="hotel_corridor_crossing">Hotel Corridor Crossing</option>
+                                    <option value="grand_hotel_atrium">Grand Hotel Floor</option>
+                                </optgroup>
+                            </select>
+                        </div>
+                        <div class="experiment-strategies" aria-label="Compared strategies">
+                            <span class="experiment-field-label">Strategies</span>
+                            <div class="strategy-chips">
+                                <span class="strategy-chip">FULL</span>
+                                <span class="strategy-chip">PRIORITY</span>
+                                <span class="strategy-chip">RESERVATION</span>
+                                <span class="strategy-chip">DEADLOCK</span>
+                            </div>
+                        </div>
+                        <button class="btn btn-primary experiment-run" id="run-comparison">Run Comparison</button>
+                    </div>
+
+                    <div class="experiment-progress" id="experiment-progress" role="status" aria-live="polite">
+                        <div class="progress-copy" id="experiment-progress-copy">Ready to compare all four strategies on any Restaurant or Hotel map.</div>
+                        <div class="progress-track"><div class="progress-bar" id="experiment-progress-bar"></div></div>
+                    </div>
+
+                    <div class="experiment-summary" id="experiment-summary">
+                        <div class="metric-card"><div class="metric-value">—</div><div class="metric-label">Run a comparison</div></div>
+                    </div>
+
+                    <div class="experiment-results-grid">
+                        <section class="experiment-panel">
+                            <div class="section-title">Metric Comparison</div>
+                            <div class="table-scroll">
+                                <table class="experiment-table" id="experiment-table">
+                                    <thead><tr><th>Metric</th><th>FULL</th><th>PRIORITY</th><th>RESERVATION</th><th>DEADLOCK</th></tr></thead>
+                                    <tbody><tr><td colspan="5" class="table-empty">Click Run Comparison to evaluate strategies.</td></tr></tbody>
+                                </table>
+                            </div>
+                        </section>
+
+                        <section class="experiment-panel">
+                            <div class="section-title">Comparison Charts</div>
+                            <div id="experiment-charts" class="experiment-charts">
+                                <div class="chart-empty">Charts appear after a comparison.</div>
+                            </div>
+                        </section>
+                    </div>
+
+                    <section class="experiment-panel experiment-history">
+                        <div class="section-title">Recent Experiment History</div>
+                        <div id="experiment-history-list" class="history-list"><span class="table-empty">No experiment runs yet.</span></div>
+                    </section>
+                </section>
+
+                <!-- Future Scenario Builder Placeholder -->
+                <section id="scenario-builder-view" class="scenario-builder-view hidden" aria-labelledby="scenario-builder-title">
+                    <div class="workspace-header">
+                        <h2 id="scenario-builder-title">Hospitality Scenario Builder</h2>
+                        <div class="scenario-info">
+                            <span class="coming-soon-badge">Planned Feature</span>
+                        </div>
+                    </div>
+                    <div class="scenario-builder-placeholder">
+                        <span class="coming-soon-badge">Coming in a Later Milestone</span>
+                        <p>
+                            Custom restaurant and hotel floor-plan editing will be added after the core simulation
+                            and FastAPI backend integration are verified.
+                        </p>
+                        <p>
+                            For now, use the 5 pre-made Restaurant and Hotel maps in <strong>Simulation</strong> and
+                            <strong>Experiments</strong>, and use <strong>+ Add</strong> in the Customer Requests queue to test dynamic service loads.
+                        </p>
+                    </div>
+                </section>
+            </main>
+        </main>
+    </div>
+
+    <script type="module" src="../js/hospitality.js"></script>
+</body>
+</html>
