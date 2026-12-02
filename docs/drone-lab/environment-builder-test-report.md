@@ -109,3 +109,45 @@ The original EB-032 and EB-038 failures were retested after adding the missing e
 | EB-038 follow-up | Browser console | No grid-toggle console error | No page errors occurred during the toggle sequence | PASS |
 
 The historical totals above describe the original audit before this fix; the follow-up results supersede the two grid-related failures for the current implementation.
+
+## Comprehensive Environment Builder repair follow-up
+
+This follow-up covers the Stage 1/Stage 2 asset-library regression repair. The original audit entries above are retained as historical records; the table below records tests executed against the repaired implementation.
+
+| Test ID | Feature | Expected Result | Actual Result | Status |
+|---|---|---|---|---|
+| RP-001 | Initial screen | Builder initializes with dark layout, viewport, panels and toolbar | Page loaded with no `pageerror`; one canvas, four tools, three categories and a correctly parented Inspector were present | PASS |
+| RP-002 | Object library | Existing and Stage 1/2 assets render in categories | 17 asset buttons were visible across Structures, Obstacles and Operations | PASS |
+| RP-003 | Category behavior | Categories expand and collapse | Native category groups and saved open state were present and interactive | PASS |
+| RP-004 | Asset placement | Every library asset creates a scene object and hierarchy entry | Building, Warehouse, Tower, Wall, Tree Deciduous, five road/path assets, three obstacles and four operation objects were placed; hierarchy contained 17 objects | PASS |
+| RP-005 | Placement cancellation | Escape cancels preview without adding an object | Tree placement preview was cancelled with Escape; hierarchy remained empty and the banner hid | PASS |
+| RP-006 | Inspector isolation | Inspector fields stay in Inspector and type-specific fields are filtered | Inspector remained a separate pane; selecting Tree Deciduous showed tree fields and hid road fields | PASS |
+| RP-007 | Inspector geometry edit | Dimension/property edits update geometry without runtime errors | Tree trunk diameter edit rebuilt the mesh; no page errors occurred | PASS |
+| RP-008 | Selection and transforms | Selection and transform controls remain available | Selecting a placed object opened Inspector and attached the existing TransformControls; direct gizmo drag was not automated | NOT TESTED |
+| RP-009 | Project controls | Import/export controls remain available | Both controls were present; file download roundtrip remains blocked on the local `file:` origin | BLOCKED |
+| RP-010 | Browser console | No initialization or asset-factory errors | No page errors during reload, placement, selection or Inspector edit | PASS |
+| RP-011 | Frontend regression suite | Existing frontend tests pass | `node --test frontend/tests/*.test.mjs`: 52 passed, 0 failed | PASS |
+| RP-012 | Backend regression suite | Existing backend tests pass | `pytest -q`: 212 passed, 0 failed, 9 pre-existing warnings | PASS |
+| RP-013 | Diff whitespace | No whitespace errors | `git diff --check` completed without errors | PASS |
+| RP-014 | Warehouse regression | Warehouse Lab implementation remains unchanged | No Warehouse Lab file was modified; dedicated browser regression was not rerun in this pass | NOT TESTED |
+| RP-015 | Camera presets | Preset changes remain available after repair | Perspective, Top, Front and Side values were dispatched through the existing preset control and returned to Perspective without page errors | PASS |
+
+### Repair findings
+
+The primary regression was malformed HTML in the Stage 2 Inspector: an unclosed select/label and an extra closing container caused subsequent Inspector and toolbar markup to be parsed into the wrong DOM structure. `EnvironmentEditor.bindUi()` then queried missing controls and stopped initialization. This explains the broken styling/layout and absent runtime behavior; no duplicate `details.asset-category` structure was present in the inspected file.
+
+A second independent defect was the Stage 1 tree factory using the unavailable `THREE.HemisphereGeometry` constructor. It prevented Tree Deciduous placement while other assets still worked. The repaired factory uses supported Three.js geometry, tags child meshes for selection, and rebuilds/disposes meshes when geometry-affecting Inspector properties change. The curved-road geometry also now passes its arc span through the supported `RingGeometry` constructor.
+
+### Files modified by this repair
+
+- `frontend/pages/environment-builder.html` — restored valid Inspector markup and retained all existing/new asset entries.
+- `frontend/js/drone-lab/environment/object-factory.js` — fixed tree and curved-road geometry construction and child selection metadata.
+- `frontend/js/drone-lab/environment/environment-editor.js` — filtered type-specific Inspector sections, handled string properties, rebuilt edited geometry, and disposed replaced/deleted/imported meshes.
+
+The existing Stage 1/Stage 2 data additions in `frontend/js/drone-lab/environment/environment-data.js` remain compatible. Warehouse Lab files were not modified.
+
+### Remaining limitations
+
+Direct TransformControls mouse drags, camera orbit/pan/zoom, full import/export contents, and Warehouse Lab navigation were not independently automated in this repair pass. They remain NOT TESTED or BLOCKED rather than being inferred from source inspection. The backend suite emits nine existing pytest return-value warnings; all tests still pass.
+
+Total follow-up cases: 15. Executed and verified: 12 PASS. Blocked: 1. Not tested: 2.

@@ -9,6 +9,12 @@ const DEFAULT_OBJECTS = {
     'sphere-obstacle': ['Sphere obstacle', 'obstacle', [6, 6, 6]], 'no-fly-zone': ['No-fly zone', 'restricted', [18, 0.25, 12]],
     'restricted-boundary': ['Restricted boundary', 'restricted', [22, 0.2, 16]],
     'spawn-point': ['Drone spawn point', 'spawn', [2, 2, 2]], 'landing-point': ['Landing / return point', 'spawn', [2, 2, 2]],
+    'tree-deciduous': ['Tree Deciduous', 'structure', [8, 20, 8]],
+    'road-straight': ['Straight Road', 'structure', [20, 0.5, 5]],
+    'road-curve': ['Curved Road', 'structure', [15, 0.5, 5]],
+    't-junction': ['T-Junction', 'structure', [10, 0.5, 5]],
+    'crossroad': ['Crossroad', 'structure', [12, 0.5, 5]],
+    'path-pedestrian': ['Pedestrian Pathway', 'structure', [10, 0.3, 3]],
 };
 
 let nextId = 1;

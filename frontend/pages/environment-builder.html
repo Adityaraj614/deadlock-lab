@@ -1,9 +1,12 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Environment Builder | Deadlock Lab</title>
-  <link rel="stylesheet" href="../css/global.css"><link rel="stylesheet" href="../css/drone-lab/environment-editor.css"><link rel="stylesheet" href="../css/drone-lab/environment-panels.css">
+  <link rel="stylesheet" href="../css/global.css">
+  <link rel="stylesheet" href="../css/drone-lab/environment-editor.css">
+  <link rel="stylesheet" href="../css/drone-lab/environment-panels.css">
   <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
 </head>
 <body class="environment-page">
@@ -16,20 +19,100 @@
     <aside class="workspace-sidebar" aria-label="Environment workspace sidebar">
       <div class="sidebar-tabs" role="tablist"><button class="sidebar-tab is-active" id="assets-tab" data-tab="assets" role="tab" aria-selected="true">Assets</button><button class="sidebar-tab" id="inspector-tab" data-tab="inspector" role="tab" aria-selected="false">Inspector</button></div>
       <div id="assets-pane" class="sidebar-pane is-active" role="tabpanel" aria-labelledby="assets-tab">
-        <section class="sidebar-section library-section"><div class="panel-heading"><div><p class="eyebrow">SCENE ASSETS</p><h2>Object Library</h2></div></div>
-          <details class="asset-category" data-category="structures" open><summary><span>Structures</span><b>⌄</b></summary><div class="category-items"><button data-object-type="building" class="library-item"><span class="asset-icon">▦</span><span><b>Building</b><small>Multi-level structure</small></span><i>+</i></button><button data-object-type="warehouse" class="library-item"><span class="asset-icon">▤</span><span><b>Warehouse</b><small>Large enclosed volume</small></span><i>+</i></button><button data-object-type="tower" class="library-item"><span class="asset-icon">▥</span><span><b>Tower</b><small>Vertical landmark</small></span><i>+</i></button><button data-object-type="wall" class="library-item"><span class="asset-icon">═</span><span><b>Wall</b><small>Linear barrier</small></span><i>+</i></button></div></details>
-          <details class="asset-category" data-category="obstacles" open><summary><span>Obstacles</span><b>⌄</b></summary><div class="category-items"><button data-object-type="box-obstacle" class="library-item"><span class="asset-icon">□</span><span><b>Box obstacle</b><small>Rectangular obstacle</small></span><i>+</i></button><button data-object-type="cylinder-obstacle" class="library-item"><span class="asset-icon">◯</span><span><b>Cylinder obstacle</b><small>Round obstacle</small></span><i>+</i></button><button data-object-type="sphere-obstacle" class="library-item"><span class="asset-icon">●</span><span><b>Sphere obstacle</b><small>Radial obstacle</small></span><i>+</i></button></div></details>
-          <details class="asset-category" data-category="operations" open><summary><span>Operations</span><b>⌄</b></summary><div class="category-items"><button data-object-type="no-fly-zone" class="library-item"><span class="asset-icon restricted">!</span><span><b>No-fly zone</b><small>Restricted ground region</small></span><i>+</i></button><button data-object-type="restricted-boundary" class="library-item"><span class="asset-icon restricted">⌑</span><span><b>Restricted boundary</b><small>Perimeter definition</small></span><i>+</i></button><button data-object-type="spawn-point" class="library-item"><span class="asset-icon spawn">◆</span><span><b>Drone spawn point</b><small>Fleet launch marker</small></span><i>+</i></button><button data-object-type="landing-point" class="library-item"><span class="asset-icon spawn">◇</span><span><b>Landing / return point</b><small>Recovery marker</small></span><i>+</i></button></div></details>
+        <section class="sidebar-section library-section">
+          <div class="panel-heading"><div><p class="eyebrow">SCENE ASSETS</p><h2>Object Library</h2></div></div>
+          <details class="asset-category" data-category="structures" open><summary><span>Structures</span><b>⌄</b></summary><div class="category-items">
+            <button data-object-type="building" class="library-item"><span class="asset-icon">▦</span><span><b>Building</b><small>Multi-level structure</small></span><i>+</i></button>
+            <button data-object-type="warehouse" class="library-item"><span class="asset-icon">▤</span><span><b>Warehouse</b><small>Large enclosed volume</small></span><i>+</i></button>
+            <button data-object-type="tower" class="library-item"><span class="asset-icon">▥</span><span><b>Tower</b><small>Vertical landmark</small></span><i>+</i></button>
+            <button data-object-type="wall" class="library-item"><span class="asset-icon">═</span><span><b>Wall</b><small>Linear barrier</small></span><i>+</i></button>
+            <button data-object-type="tree-deciduous" class="library-item"><span class="asset-icon">△</span><span><b>Tree Deciduous</b><small>Low-poly procedural tree</small></span><i>+</i></button>
+            <button data-object-type="road-straight" class="library-item"><span class="asset-icon">─</span><span><b>Straight Road</b><small>Road segment</small></span><i>+</i></button>
+            <button data-object-type="road-curve" class="library-item"><span class="asset-icon">⌒</span><span><b>Curved Road</b><small>Curved road segment</small></span><i>+</i></button>
+            <button data-object-type="t-junction" class="library-item"><span class="asset-icon">⊔</span><span><b>T-Junction</b><small>Road junction</small></span><i>+</i></button>
+            <button data-object-type="crossroad" class="library-item"><span class="asset-icon">⊓</span><span><b>Crossroad</b><small>Intersection of roads</small></span><i>+</i></button>
+            <button data-object-type="path-pedestrian" class="library-item"><span class="asset-icon">◆</span><span><b>Pedestrian Pathway</b><small>Walkway for pedestrians</small></span><i>+</i></button>
+          </div></details>
+          <details class="asset-category" data-category="obstacles" open><summary><span>Obstacles</span><b>⌄</b></summary><div class="category-items">
+            <button data-object-type="box-obstacle" class="library-item"><span class="asset-icon">□</span><span><b>Box obstacle</b><small>Rectangular obstacle</small></span><i>+</i></button>
+            <button data-object-type="cylinder-obstacle" class="library-item"><span class="asset-icon">◯</span><span><b>Cylinder obstacle</b><small>Round obstacle</small></span><i>+</i></button>
+            <button data-object-type="sphere-obstacle" class="library-item"><span class="asset-icon">●</span><span><b>Sphere obstacle</b><small>Radial obstacle</small></span><i>+</i></button>
+          </div></details>
+          <details class="asset-category" data-category="operations" open><summary><span>Operations</span><b>⌄</b></summary><div class="category-items">
+            <button data-object-type="no-fly-zone" class="library-item"><span class="asset-icon restricted">!</span><span><b>No-fly zone</b><small>Restricted ground region</small></span><i>+</i></button>
+            <button data-object-type="restricted-boundary" class="library-item"><span class="asset-icon restricted">⌑</span><span><b>Restricted boundary</b><small>Perimeter definition</small></span><i>+</i></button>
+            <button data-object-type="spawn-point" class="library-item"><span class="asset-icon spawn">◆</span><span><b>Drone spawn point</b><small>Fleet launch marker</small></span><i>+</i></button>
+            <button data-object-type="landing-point" class="library-item"><span class="asset-icon spawn">◇</span><span><b>Landing / return point</b><small>Recovery marker</small></span><i>+</i></button>
+          </div></details>
         </section>
         <section class="sidebar-section hierarchy-section"><button class="section-toggle" id="hierarchy-toggle" aria-expanded="true"><span><p class="eyebrow">SCENE</p><strong>Hierarchy</strong></span><b>⌄</b></button><div id="scene-hierarchy" class="scene-hierarchy"><p class="empty-hierarchy">No objects placed yet.</p></div></section>
       </div>
       <div id="inspector-pane" class="sidebar-pane" role="tabpanel" aria-labelledby="inspector-tab" hidden>
-        <section id="environment-settings" class="inspector-form"><div class="panel-heading"><div><p class="eyebrow">PROPERTIES</p><h2>Environment</h2></div></div><label>Environment name<input id="environment-name" data-field="name" value="New Drone Environment"></label><label>Ground width (m)<input id="ground-width" data-field="width" type="number" min="10" value="100"></label><label>Ground depth (m)<input id="ground-depth" data-field="depth" type="number" min="10" value="100"></label><label>Maximum altitude (m)<input id="max-altitude" data-field="maxAltitude" type="number" min="1" value="120"></label><label class="check-row"><input id="boundary-toggle" data-field="boundary" type="checkbox" checked> Show environment boundary</label><label class="check-row"><input id="grid-toggle-inspector" type="checkbox" checked> Show technical grid</label></section>
-        <section id="object-inspector" class="inspector-form" hidden><div class="inspector-title"><div><p class="eyebrow">SELECTED OBJECT</p><h2 id="selected-name-heading">Object</h2></div><span id="selected-type"></span></div><p id="boundary-warning" class="boundary-warning" hidden>Object is outside the environment boundary.</p><label>Name<input data-inspector-value="name" data-field="name"></label><label class="check-row"><input data-inspector-value="visible" data-field="visible" type="checkbox" checked> Visible</label><h3>Transform</h3><div class="property-grid"><label>Position X<input data-inspector-value="position.x" data-field="position.x" type="number" step="0.1"></label><label>Position Y<input data-inspector-value="position.y" data-field="position.y" type="number" step="0.1"></label><label>Position Z<input data-inspector-value="position.z" data-field="position.z" type="number" step="0.1"></label><label>Rotation X<input data-inspector-value="rotation.x" data-field="rotation.x" type="number" step="0.05"></label><label>Rotation Y<input data-inspector-value="rotation.y" data-field="rotation.y" type="number" step="0.05"></label><label>Rotation Z<input data-inspector-value="rotation.z" data-field="rotation.z" type="number" step="0.05"></label><label>Scale X<input data-inspector-value="scale.x" data-field="scale.x" type="number" step="0.1"></label><label>Scale Y<input data-inspector-value="scale.y" data-field="scale.y" type="number" step="0.1"></label><label>Scale Z<input data-inspector-value="scale.z" data-field="scale.z" type="number" step="0.1"></label></div><h3>Dimensions</h3><div class="property-grid"><label>Width<input data-inspector-value="dimensions.width" data-field="dimensions.width" type="number" step="0.1"></label><label>Height<input data-inspector-value="dimensions.height" data-field="dimensions.height" type="number" step="0.1"></label><label>Depth<input data-inspector-value="dimensions.depth" data-field="dimensions.depth" type="number" step="0.1"></label></div><button type="button" id="remove-object" class="button button-danger full-width">Remove object</button></section>
+        <section id="environment-settings" class="inspector-form">
+          <div class="panel-heading"><div><p class="eyebrow">PROPERTIES</p><h2>Environment</h2></div></div>
+          <label>Environment name<input id="environment-name" data-field="name" value="New Drone Environment"></label>
+          <label>Ground width (m)<input id="ground-width" data-field="width" type="number" min="10" value="100"></label>
+          <label>Ground depth (m)<input id="ground-depth" data-field="depth" type="number" min="10" value="100"></label>
+          <label>Maximum altitude (m)<input id="max-altitude" data-field="maxAltitude" type="number" min="1" value="120"></label>
+          <label class="check-row"><input id="boundary-toggle" data-field="boundary" type="checkbox" checked> Show environment boundary</label>
+          <label class="check-row"><input id="grid-toggle-inspector" type="checkbox" checked> Show technical grid</label>
+        </section>
+        <section id="object-inspector" class="inspector-form" hidden>
+          <div class="inspector-title"><div><p class="eyebrow">SELECTED OBJECT</p><h2 id="selected-name-heading">Object</h2></div><span id="selected-type"></span></div>
+          <p id="boundary-warning" class="boundary-warning" hidden>Object is outside the environment boundary.</p>
+          <label>Name<input data-inspector-value="name" data-field="name"></label>
+          <label class="check-row"><input data-inspector-value="visible" data-field="visible" type="checkbox" checked> Visible</label>
+          <h3>Transform</h3>
+          <div class="property-grid">
+            <label>Position X<input data-inspector-value="position.x" data-field="position.x" type="number" step="0.1"></label>
+            <label>Position Y<input data-inspector-value="position.y" data-field="position.y" type="number" step="0.1"></label>
+            <label>Position Z<input data-inspector-value="position.z" data-field="position.z" type="number" step="0.1"></label>
+            <label>Rotation X<input data-inspector-value="rotation.x" data-field="rotation.x" type="number" step="0.05"></label>
+            <label>Rotation Y<input data-inspector-value="rotation.y" data-field="rotation.y" type="number" step="0.05"></label>
+            <label>Rotation Z<input data-inspector-value="rotation.z" data-field="rotation.z" type="number" step="0.05"></label>
+            <label>Scale X<input data-inspector-value="scale.x" data-field="scale.x" type="number" step="0.1"></label>
+            <label>Scale Y<input data-inspector-value="scale.y" data-field="scale.y" type="number" step="0.1"></label>
+            <label>Scale Z<input data-inspector-value="scale.z" data-field="scale.z" type="number" step="0.1"></label>
+          </div>
+          <h3>Dimensions</h3>
+          <div class="property-grid">
+            <label>Width<input data-inspector-value="dimensions.width" data-field="dimensions.width" type="number" step="0.1"></label>
+            <label>Height<input data-inspector-value="dimensions.height" data-field="dimensions.height" type="number" step="0.1"></label>
+            <label>Depth<input data-inspector-value="dimensions.depth" data-field="dimensions.depth" type="number" step="0.1"></label>
+          </div>
+          <section class="asset-properties" data-property-types="tree-deciduous">
+            <h3>Tree Properties</h3>
+            <label>Trunk diameter (m)<input data-inspector-value="properties.trunkDiameter" data-field="properties.trunkDiameter" type="number" step="0.1"></label>
+            <label>Canopy width (m)<input data-inspector-value="properties.canopyWidth" data-field="properties.canopyWidth" type="number" step="0.1"></label>
+          </section>
+          <section class="asset-properties" data-property-types="road-straight road-curve t-junction crossroad path-pedestrian">
+            <h3>Road Properties</h3>
+            <label>Surface type<select data-inspector-value="properties.surfaceType" data-field="properties.surfaceType"><option value="asphalt">Asphalt</option><option value="concrete">Concrete</option></select></label>
+          </section>
+          <section class="asset-properties" data-property-types="road-curve">
+            <label>Radius (m)<input data-inspector-value="properties.radius" data-field="properties.radius" type="number" step="0.1"></label>
+            <label>Width (m)<input data-inspector-value="properties.width" data-field="properties.width" type="number" step="0.1"></label>
+            <label>Span (rad)<input data-inspector-value="properties.span" data-field="properties.span" type="number" step="0.01"></label>
+            <label>Direction<select data-inspector-value="properties.direction" data-field="properties.direction"><option value="left">Left</option><option value="right">Right</option></select></label>
+          </section>
+          <section class="asset-properties" data-property-types="t-junction crossroad">
+            <label>Arm length (m)<input data-inspector-value="properties.armLength" data-field="properties.armLength" type="number" step="0.1"></label>
+            <label>Arm width (m)<input data-inspector-value="properties.armWidth" data-field="properties.armWidth" type="number" step="0.1"></label>
+            <label>Intersection size (m)<input data-inspector-value="properties.intersectionSize" data-field="properties.intersectionSize" type="number" step="0.1"></label>
+          </section>
+          <button type="button" id="remove-object" class="button button-danger full-width">Remove object</button>
+        </section>
       </div>
       <section class="sidebar-project" aria-label="Project controls"><div class="sidebar-project-heading"><p class="eyebrow">PROJECT</p><strong>Project Controls</strong></div><div class="sidebar-project-actions"><button id="import-environment" type="button">Import JSON</button><button id="export-environment" type="button">Export JSON</button></div></section>
     </aside>
-    <section class="builder-stage"><div class="stage-toolbar"><div class="tool-group toolbar-editing"><button data-tool="select" class="tool-button is-active">↖ Select</button><button data-tool="translate" class="tool-button">Move <kbd>W</kbd></button><button data-tool="rotate" class="tool-button">Rotate <kbd>E</kbd></button><button data-tool="scale" class="tool-button">Scale <kbd>R</kbd></button><details class="toolbar-dropdown" id="object-dropdown"><summary class="tool-button">Object <span aria-hidden="true">⌄</span></summary><div class="toolbar-menu" id="object-menu"><button id="delete-object" class="tool-button danger" type="button">Delete <kbd>Del</kbd></button></div></details></div><div class="tool-group toolbar-settings"><details class="toolbar-dropdown" id="view-dropdown"><summary class="tool-button"><span>View</span><span id="view-label">Perspective</span><span aria-hidden="true">⌄</span></summary><div class="toolbar-menu"><label class="select-control menu-select">Camera<select id="camera-preset"><option value="perspective">Perspective</option><option value="top">Top</option><option value="front">Front</option><option value="side">Side</option></select></label><button id="reset-camera" class="tool-button" type="button">Reset Camera</button><button id="frame-selected" class="tool-button" type="button">Frame Selected <kbd>F</kbd></button></div></details><label class="toggle-control"><input id="snap-toggle" type="checkbox"> Snap</label><label class="snap-control"><input id="snap-size" type="number" min="1" step="1" value="1">m</label><label class="toggle-control"><input id="grid-toggle" type="checkbox" checked> Grid</label></div></div><div id="placement-banner" class="placement-banner" hidden>Placement mode: move over the ground and click to place. Press Esc to cancel.</div><div id="environment-viewport" class="environment-viewport" aria-label="Environment Builder 3D viewport"></div><div id="environment-status" class="environment-status">Select an asset from the library to begin building.</div></section>
+    <section class="builder-stage">
+      <div class="stage-toolbar"><div class="tool-group toolbar-editing"><button data-tool="select" class="tool-button is-active">↖ Select</button><button data-tool="translate" class="tool-button">Move <kbd>W</kbd></button><button data-tool="rotate" class="tool-button">Rotate <kbd>E</kbd></button><button data-tool="scale" class="tool-button">Scale <kbd>R</kbd></button><details class="toolbar-dropdown" id="object-dropdown"><summary class="tool-button">Object <span aria-hidden="true">⌄</span></summary><div class="toolbar-menu" id="object-menu"><button id="delete-object" class="tool-button danger" type="button">Delete <kbd>Del</kbd></button></div></details></div><div class="tool-group toolbar-settings"><details class="toolbar-dropdown" id="view-dropdown"><summary class="tool-button"><span>View</span><span id="view-label">Perspective</span><span aria-hidden="true">⌄</span></summary><div class="toolbar-menu"><label class="select-control menu-select">Camera<select id="camera-preset"><option value="perspective">Perspective</option><option value="top">Top</option><option value="front">Front</option><option value="side">Side</option></select></label><button id="reset-camera" class="tool-button" type="button">Reset Camera</button><button id="frame-selected" class="tool-button" type="button">Frame Selected <kbd>F</kbd></button></div></details><label class="toggle-control"><input id="snap-toggle" type="checkbox"> Snap</label><label class="snap-control"><input id="snap-size" type="number" min="1" step="1" value="1">m</label><label class="toggle-control"><input id="grid-toggle" type="checkbox" checked> Grid</label></div></div>
+      <div id="placement-banner" class="placement-banner" hidden>Placement mode: move over the ground and click to place. Press Esc to cancel.</div>
+      <div id="environment-viewport" class="environment-viewport" aria-label="Environment Builder 3D viewport"></div>
+      <div id="environment-status" class="environment-status">Select an asset from the library to begin building.</div>
+    </section>
   </main>
-  <input id="import-file" type="file" accept="application/json" hidden><script type="module" src="../js/drone-lab/environment/environment-editor.js"></script>
-</body></html>
+  <input id="import-file" type="file" accept="application/json" hidden>
+  <script type="module" src="../js/drone-lab/environment/environment-editor.js"></script>
+</body>
+</html>
