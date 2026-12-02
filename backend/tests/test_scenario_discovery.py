@@ -10,14 +10,21 @@ class TestScenarioDiscovery:
     """Tests for warehouse scenario discovery and API endpoint reliability."""
 
     def test_scenarios_list_contains_three_names(self):
-        """All three scenarios must be discoverable from the scenario list."""
+        """All predefined scenarios must be discoverable from the scenario list."""
         names = _list_scenario_names()
-        assert len(names) == 3, f"Expected 3 scenarios, got {len(names)}: {names}"
+        assert len(names) == 6, f"Expected 6 scenarios, got {len(names)}: {names}"
 
     def test_scenario_names_match_expected(self):
         """Scenario names must match the expected YAML keys."""
         names = _list_scenario_names()
-        expected = {"simple_warehouse", "narrow_corridor", "congested_warehouse"}
+        expected = {
+            "simple_warehouse",
+            "narrow_corridor",
+            "congested_warehouse",
+            "head_on_bottleneck",
+            "four_way_intersection",
+            "double_bay_corridor",
+        }
         assert set(names) == expected, f"Expected {expected}, got {set(names)}"
 
     def test_list_scenarios_api_returns_200(self):
@@ -30,7 +37,7 @@ class TestScenarioDiscovery:
         assert resp.status_code == 200, f"Expected 200, got {resp.status_code}: {resp.json()}"
         data = resp.json()
         assert "scenarios" in data, f"Expected 'scenarios' key in response, got {data}"
-        assert len(data["scenarios"]) == 3, f"Expected 3 scenarios, got {len(data['scenarios'])}"
+        assert len(data["scenarios"]) == 6, f"Expected 6 scenarios, got {len(data['scenarios'])}"
 
     def test_individual_scenario_loadable(self):
         """Each scenario must be individually loadable via GET /api/scenarios/{name}."""
@@ -59,7 +66,7 @@ class TestScenarioDiscovery:
         """Scenario loading must work when launched from the backend directory."""
         # This is the key scenario: uvicorn launched from backend/
         names = _list_scenario_names()
-        assert len(names) == 3, (
+        assert len(names) == 6, (
             f"Scenario loading failed from backend dir. "
             f"Names: {names}, Count: {len(names)}"
         )
@@ -72,7 +79,7 @@ class TestScenarioDiscovery:
             os.chdir("C:/Users/kumar/OneDrive/Desktop/NVIDIA/deadlock-lab")
             from app.api.main import _list_scenario_names
             names = _list_scenario_names()
-            assert len(names) == 3, (
+            assert len(names) == 6, (
                 f"Scenario loading failed from repo root. "
                 f"Names: {names}, Count: {len(names)}"
             )
@@ -97,4 +104,4 @@ class TestScenarioDiscovery:
                 backup_path.rename(config_path)
             # Verify scenarios are back
             names = _list_scenario_names()
-            assert len(names) == 3, f"Scenarios should be restored. Got: {names}"
+            assert len(names) == 6, f"Scenarios should be restored. Got: {names}"

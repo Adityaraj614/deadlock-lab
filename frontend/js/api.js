@@ -110,10 +110,12 @@ export function getScenario(name) {
  * Load a warehouse scenario.
  * Returns a SimulationState with agents, obstacles, goals, and grid dimensions.
  */
-export function loadScenario(name, strategy = 'full', maxSteps = 100) {
+export function loadScenario(name, strategy = 'full', maxSteps = 100, rlModelId = null) {
+    const payload = { strategy, max_steps: maxSteps };
+    if (rlModelId) payload.rl_model_id = rlModelId;
     return apiFetch(`/api/scenario/load/${name}`, {
         method: 'POST',
-        body: JSON.stringify({ strategy, max_steps: maxSteps }),
+        body: JSON.stringify(payload),
     });
 }
 
@@ -121,21 +123,29 @@ export function loadScenario(name, strategy = 'full', maxSteps = 100) {
  * Advance the simulation by one timestep.
  * actions should be a list of Action objects, one per agent.
  */
-export function simulateStep(actions = [], strategy = 'full') {
+export function simulateStep(actions = [], strategy = 'full', rlModelId = null) {
+    const payload = { actions, strategy };
+    if (rlModelId) payload.rl_model_id = rlModelId;
     return apiFetch('/api/simulate/step', {
         method: 'POST',
-        body: JSON.stringify({ actions, strategy }),
+        body: JSON.stringify(payload),
     });
 }
 
 /**
  * Run the simulation until the step limit is reached.
  */
-export function simulateRun(maxSteps = 100, strategy = 'full') {
+export function simulateRun(maxSteps = 100, strategy = 'full', rlModelId = null) {
+    const payload = { max_steps: maxSteps, strategy };
+    if (rlModelId) payload.rl_model_id = rlModelId;
     return apiFetch('/api/simulate/run', {
         method: 'POST',
-        body: JSON.stringify({ max_steps: maxSteps, strategy }),
+        body: JSON.stringify(payload),
     });
+}
+
+export function getSimulationReplay() {
+    return apiFetch('/api/simulate/replay');
 }
 
 /**
@@ -181,10 +191,12 @@ export function getCustomScenario(name) {
 }
 
 /** Load a saved custom scenario into the live simulation session. */
-export function loadCustomScenario(name, strategy = 'full', maxSteps = 100) {
+export function loadCustomScenario(name, strategy = 'full', maxSteps = 100, rlModelId = null) {
+    const payload = { name, strategy, max_steps: maxSteps };
+    if (rlModelId) payload.rl_model_id = rlModelId;
     return apiFetch('/api/custom-scenario/load', {
         method: 'POST',
-        body: JSON.stringify({ name, strategy, max_steps: maxSteps }),
+        body: JSON.stringify(payload),
     });
 }
 
@@ -233,12 +245,75 @@ export function deleteDroneShow(id) {
     return apiFetch(`/api/drone-shows/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
-/** Run all four coordination strategies against one scenario. */
-export function runExperimentComparison(scenarioName, maxSteps = 100) {
+/** Run all coordination strategies against one scenario. */
+export function runExperimentComparison(scenarioName, maxSteps = 100, includeRl = false, rlModelId = null) {
+    const payload = { scenario_name: scenarioName, max_steps: maxSteps, include_rl: includeRl };
+    if (rlModelId) payload.rl_model_id = rlModelId;
     return apiFetch('/api/experiment/compare', {
         method: 'POST',
-        body: JSON.stringify({ scenario_name: scenarioName, max_steps: maxSteps }),
+        body: JSON.stringify(payload),
     });
+}
+
+/** --- Reinforcement Learning Endpoints --- */
+
+export function listRlModels() {
+    return apiFetch('/api/rl/models');
+}
+
+export function loadRlModel(modelId) {
+    return apiFetch('/api/rl/models/load', {
+        method: 'POST',
+        body: JSON.stringify({ model_id: modelId }),
+    });
+}
+
+export function saveRlModel(modelName, sourceModelId = null) {
+    const payload = { model_name: modelName };
+    if (sourceModelId) payload.source_model_id = sourceModelId;
+    return apiFetch('/api/rl/models/save', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+    });
+}
+
+export function deleteRlModel(modelId) {
+    return apiFetch(`/api/rl/models/${encodeURIComponent(modelId)}`, {
+        method: 'DELETE',
+    });
+}
+
+export function startRlTraining(config) {
+    return apiFetch('/api/rl/train', {
+        method: 'POST',
+        body: JSON.stringify(config),
+    });
+}
+
+export function stopRlTraining() {
+    return apiFetch('/api/rl/train/stop', { method: 'POST' });
+}
+
+export function getRlTrainingStatus() {
+    return apiFetch('/api/rl/train/status');
+}
+
+export function evaluateRlPolicy(params) {
+    return apiFetch('/api/rl/evaluate', {
+        method: 'POST',
+        body: JSON.stringify(params),
+    });
+}
+
+export function runRlBenchmark(params) {
+    return apiFetch('/api/rl/benchmark', {
+        method: 'POST',
+        body: JSON.stringify(params),
+    });
+}
+
+export function listRlResults() {
+    return apiFetch('/api/rl/results');
 }
 
 /** Load session-level experiment history. */

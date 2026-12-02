@@ -1,0 +1,386 @@
+"""RL model management, background training orchestration, and policy loading."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import threading
+import time
+from typing import Any, Optional
+
+import torch
+
+from app.rl.ppo import (
+    DEFAULT_CHECKPOINT_DIR,
+    ActorCritic,
+    PPOConfig,
+    PPOTrainer,
+    RLPolicyRunner,
+    _sanitize_model_name,
+    evaluate_policy,
+    load_checkpoint,
+    resolve_device,
+    save_checkpoint,
+)
+
+
+class RLService:
+    """Coordinates RL training jobs, saved checkpoints, and active policy selection."""
+
+    def __init__(self, checkpoint_dir: Optional[Path] = None) -> None:
+        self.checkpoint_dir = Path(checkpoint_dir or DEFAULT_CHECKPOINT_DIR)
+        self.checkpoint_dir.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.Lock()
+        self._loaded_model_id: Optional[str] = None
+        self._loaded_model: Optional[ActorCritic] = None
+        self._loaded_metadata: dict[str, Any] = {}
+        self._stop_event = threading.Event()
+        self._training_thread: Optional[threading.Thread] = None
+        self._training_state: dict[str, Any] = self._empty_training_state()
+
+    @staticmethod
+    def _empty_training_state() -> dict[str, Any]:
+        dev, _ = resolve_device("auto")
+        return {
+            "status": "idle",
+            "model_id": None,
+            "model_name": None,
+            "scenario_name": None,
+            "device": str(dev),
+            "cuda_available": torch.cuda.is_available(),
+            "cuda_device_name": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
+            "current_episode": 0,
+            "total_episodes": 0,
+            "best_episode": 0,
+            "progress_pct": 0.0,
+            "total_timesteps": 0,
+            "elapsed_sec": 0.0,
+            "latest_episode": None,
+            "history": [],
+            "eval_summary": None,
+            "error": None,
+            "started_at": None,
+            "finished_at": None,
+        }
+
+    def list_models(self) -> list[dict[str, Any]]:
+        """List all saved RL checkpoints with metadata."""
+        self.checkpoint_dir.mkdir(parents=True, exist_ok=True)
+        models: list[dict[str, Any]] = []
+        seen_ids: set[str] = set()
+
+        for meta_path in sorted(
+            self.checkpoint_dir.glob("*.json"),
+            key=lambda p: p.stat().st_mtime,
+            reverse=True,
+        ):
+            try:
+                meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            model_id = str(meta.get("model_id") or meta_path.stem)
+            ckpt_path = self.checkpoint_dir / f"{model_id}.pt"
+            if not ckpt_path.exists():
+                continue
+            seen_ids.add(model_id)
+            meta["model_id"] = model_id
+            meta["checkpoint_path"] = str(ckpt_path)
+            meta["loaded"] = model_id == self._loaded_model_id
+            models.append(meta)
+
+        for ckpt_path in sorted(
+            self.checkpoint_dir.glob("*.pt"),
+            key=lambda p: p.stat().st_mtime,
+            reverse=True,
+        ):
+            model_id = ckpt_path.stem
+            if model_id in seen_ids:
+                continue
+            models.append(
+                {
+                    "model_id": model_id,
+                    "model_name": model_id,
+                    "scenario_name": "unknown",
+                    "episode": 0,
+                    "total_episodes": 0,
+                    "total_timesteps": 0,
+                    "checkpoint_path": str(ckpt_path),
+                    "loaded": model_id == self._loaded_model_id,
+                    "latest_metrics": {},
+                    "eval_summary": {},
+                }
+            )
+
+        return models
+
+    def resolve_model_path(self, model_id: Optional[str] = None) -> Path:
+        if model_id is None:
+            if self._loaded_model_id is not None:
+                model_id = self._loaded_model_id
+            else:
+                models = self.list_models()
+                if not models:
+                    raise FileNotFoundError("No trained RL models available")
+                model_id = str(models[0]["model_id"])
+
+        safe_id = _sanitize_model_name(model_id)
+        ckpt_path = self.checkpoint_dir / f"{safe_id}.pt"
+        if not ckpt_path.exists():
+            raise FileNotFoundError(f"RL model '{model_id}' not found")
+        return ckpt_path
+
+    def load_model(self, model_id: str) -> dict[str, Any]:
+        ckpt_path = self.resolve_model_path(model_id)
+        try:
+            model, payload = load_checkpoint(ckpt_path)
+        except Exception as exc:
+            raise ValueError(
+                f"RL model '{model_id}' is invalid or incompatible: {exc}"
+            ) from exc
+        safe_id = ckpt_path.stem
+        meta_path = self.checkpoint_dir / f"{safe_id}.json"
+        meta: dict[str, Any] = {}
+        if meta_path.exists():
+            try:
+                meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                meta = {}
+
+        with self._lock:
+            self._loaded_model_id = safe_id
+            self._loaded_model = model
+            self._loaded_metadata = meta or {
+                "model_id": safe_id,
+                "model_name": payload.get("config", {}).get("model_name", safe_id),
+                "scenario_name": payload.get("config", {}).get("scenario_name", "unknown"),
+                "episode": payload.get("episode", 0),
+                "total_timesteps": payload.get("total_timesteps", 0),
+                "eval_summary": payload.get("eval_summary", {}),
+            }
+            self._loaded_metadata["loaded"] = True
+            return dict(self._loaded_metadata)
+
+    def save_model_as(self, new_name: str, source_model_id: Optional[str] = None) -> dict[str, Any]:
+        """Save the loaded (or specified) model checkpoint under a new model name."""
+        safe_target = _sanitize_model_name(new_name)
+        src_path = self.resolve_model_path(source_model_id)
+        try:
+            model, payload = load_checkpoint(src_path)
+        except Exception as exc:
+            raise ValueError(
+                f"RL model '{source_model_id or src_path.stem}' is invalid or incompatible: {exc}"
+            ) from exc
+        raw_cfg = dict(payload.get("config") or {})
+        raw_cfg["model_name"] = new_name.strip() or safe_target
+        raw_cfg["checkpoint_dir"] = str(self.checkpoint_dir)
+        cfg = self._build_config(raw_cfg)
+        save_checkpoint(
+            model,
+            None,
+            cfg,
+            int(payload.get("episode", 0)),
+            int(payload.get("total_timesteps", 0)),
+            list(payload.get("history") or []),
+            eval_summary=payload.get("eval_summary") or {},
+            filename_override=safe_target,
+            device_used=str(payload.get("device", "cpu")),
+            best_episode=int(payload.get("best_episode", payload.get("episode", 0))),
+        )
+        return self.load_model(safe_target)
+
+    def get_loaded_model(self, model_id: Optional[str] = None) -> tuple[str, ActorCritic]:
+        """Return ``(model_id, ActorCritic)``, auto-loading if needed."""
+        with self._lock:
+            if model_id is None and self._loaded_model is not None and self._loaded_model_id is not None:
+                return self._loaded_model_id, self._loaded_model
+            if model_id is not None and _sanitize_model_name(model_id) == self._loaded_model_id and self._loaded_model is not None:
+                return self._loaded_model_id, self._loaded_model
+
+        if model_id is not None:
+            self.load_model(model_id)
+        else:
+            self._auto_load_first()
+        with self._lock:
+            assert self._loaded_model is not None and self._loaded_model_id is not None
+            return self._loaded_model_id, self._loaded_model
+
+    def _auto_load_first(self) -> dict[str, Any]:
+        models = self.list_models()
+        if not models:
+            raise FileNotFoundError("No trained RL models available. Train a policy first.")
+        return self.load_model(str(models[0]["model_id"]))
+
+    def create_policy_runner(
+        self,
+        model_id: Optional[str] = None,
+        deterministic: bool = True,
+        max_steps: int = 100,
+    ) -> tuple[str, RLPolicyRunner]:
+        resolved_id, model = self.get_loaded_model(model_id)
+        return resolved_id, RLPolicyRunner(model, deterministic=deterministic, max_steps=max_steps)
+
+    def delete_model(self, model_id: str) -> None:
+        safe_id = _sanitize_model_name(model_id)
+        ckpt_path = self.checkpoint_dir / f"{safe_id}.pt"
+        meta_path = self.checkpoint_dir / f"{safe_id}.json"
+        if not ckpt_path.exists():
+            raise FileNotFoundError(f"RL model '{model_id}' not found")
+        ckpt_path.unlink(missing_ok=True)
+        meta_path.unlink(missing_ok=True)
+        with self._lock:
+            if self._loaded_model_id == safe_id:
+                self._loaded_model_id = None
+                self._loaded_model = None
+                self._loaded_metadata = {}
+
+    def get_status(self) -> dict[str, Any]:
+        with self._lock:
+            snapshot = dict(self._training_state)
+            snapshot["history"] = list(self._training_state["history"])
+            snapshot["loaded_model_id"] = self._loaded_model_id
+            snapshot["loaded_model"] = dict(self._loaded_metadata) if self._loaded_metadata else None
+            snapshot["cuda_available"] = torch.cuda.is_available()
+            snapshot["cuda_device_name"] = (
+                torch.cuda.get_device_name(0) if torch.cuda.is_available() else None
+            )
+            if snapshot["status"] == "running" and snapshot["started_at"]:
+                snapshot["elapsed_sec"] = round(time.time() - float(snapshot["started_at"]), 2)
+            return snapshot
+
+    def _build_config(self, params: dict[str, Any]) -> PPOConfig:
+        return PPOConfig(
+            model_name=str(params.get("model_name") or "warehouse_ppo"),
+            scenario_name=str(params.get("scenario_name") or "mixed"),
+            total_episodes=int(params.get("total_episodes", 150)),
+            max_steps_per_episode=int(params.get("max_steps_per_episode", 80)),
+            rollout_min_transitions=int(params.get("rollout_min_transitions", 512)),
+            learning_rate=float(params.get("learning_rate", 5e-4)),
+            gamma=float(params.get("gamma", 0.99)),
+            gae_lambda=float(params.get("gae_lambda", 0.95)),
+            clip_eps=float(params.get("clip_eps", 0.2)),
+            ppo_epochs=int(params.get("ppo_epochs", 4)),
+            minibatch_size=int(params.get("minibatch_size", 128)),
+            entropy_coef=float(params.get("entropy_coef", 0.025)),
+            value_coef=float(params.get("value_coef", 0.5)),
+            hidden_dim=int(params.get("hidden_dim", 128)),
+            seed=int(params.get("seed", 42)),
+            save_interval=int(params.get("save_interval", 50)),
+            device=str(params.get("device", "auto")),
+            lr_schedule=str(params.get("lr_schedule", "linear")),
+            checkpoint_dir=str(self.checkpoint_dir),
+        )
+
+    def start_training(self, params: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+        with self._lock:
+            if self._training_state["status"] == "running" or (
+                self._training_thread is not None and self._training_thread.is_alive()
+            ):
+                raise RuntimeError("An RL training job is already running")
+            cfg = self._build_config(params or {})
+            dev, dev_note = resolve_device(cfg.device)
+            safe_id = _sanitize_model_name(cfg.model_name)
+            self._stop_event.clear()
+            self._training_state = {
+                "status": "running",
+                "model_id": safe_id,
+                "model_name": cfg.model_name,
+                "scenario_name": cfg.scenario_name,
+                "device": str(dev),
+                "device_note": dev_note,
+                "cuda_available": torch.cuda.is_available(),
+                "cuda_device_name": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
+                "current_episode": 0,
+                "total_episodes": cfg.total_episodes,
+                "best_episode": 0,
+                "progress_pct": 0.0,
+                "total_timesteps": 0,
+                "elapsed_sec": 0.0,
+                "latest_episode": None,
+                "history": [],
+                "eval_summary": None,
+                "error": None,
+                "started_at": time.time(),
+                "finished_at": None,
+            }
+
+        def _worker() -> None:
+            try:
+                trainer = PPOTrainer(cfg)
+
+                def _on_episode(ep_record: dict[str, Any]) -> None:
+                    with self._lock:
+                        ep_num = int(ep_record["episode"])
+                        self._training_state["current_episode"] = ep_num
+                        self._training_state["total_timesteps"] = int(ep_record["total_timesteps"])
+                        self._training_state["elapsed_sec"] = float(ep_record.get("elapsed_sec", 0.0))
+                        self._training_state["progress_pct"] = round(
+                            (ep_num / max(cfg.total_episodes, 1)) * 100.0, 2
+                        )
+                        self._training_state["latest_episode"] = ep_record
+                        self._training_state["history"].append(ep_record)
+                        if len(self._training_state["history"]) > 1000:
+                            self._training_state["history"] = self._training_state["history"][-1000:]
+
+                result = trainer.train(
+                    progress_callback=_on_episode,
+                    stop_event=self._stop_event,
+                )
+                stopped = bool(result.get("stopped") or self._stop_event.is_set())
+                self.load_model(safe_id)
+                with self._lock:
+                    self._training_state["status"] = "stopped" if stopped else "completed"
+                    self._training_state["best_episode"] = int(result.get("best_episode", 0))
+                    self._training_state["elapsed_sec"] = float(result.get("training_time_sec", 0.0))
+                    self._training_state["eval_summary"] = result["eval_summary"]
+                    self._training_state["finished_at"] = time.time()
+            except Exception as exc:  # pragma: no cover - defensive background guard
+                with self._lock:
+                    self._training_state["status"] = "failed"
+                    self._training_state["error"] = str(exc)
+                    self._training_state["finished_at"] = time.time()
+
+        self._training_thread = threading.Thread(target=_worker, daemon=True)
+        self._training_thread.start()
+        return self.get_status()
+
+    def stop_training(self) -> dict[str, Any]:
+        self._stop_event.set()
+        thread = self._training_thread
+        if thread is not None and thread.is_alive():
+            thread.join(timeout=3.0)
+        return self.get_status()
+
+    def train_sync(self, params: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+        cfg = self._build_config(params or {})
+        trainer = PPOTrainer(cfg)
+        result = trainer.train()
+        self.load_model(result["model_id"])
+        return result
+
+    def evaluate(
+        self,
+        model_id: Optional[str] = None,
+        scenarios: Optional[list[str]] = None,
+        episodes_per_scenario: int = 1,
+        max_steps: int = 100,
+        seed: int = 1000,
+    ) -> dict[str, Any]:
+        resolved_id, model = self.get_loaded_model(model_id)
+        summary = evaluate_policy(
+            model,
+            scenarios=scenarios,
+            episodes_per_scenario=episodes_per_scenario,
+            max_steps=max_steps,
+            seed=seed,
+        )
+        return {
+            "model_id": resolved_id,
+            **summary,
+        }
+
+
+_DEFAULT_RL_SERVICE = RLService()
+
+
+def get_rl_service() -> RLService:
+    return _DEFAULT_RL_SERVICE

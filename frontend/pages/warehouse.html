@@ -47,8 +47,8 @@
                     <div class="nav-section">
                         <div class="nav-section-title">Tools</div>
                         <div class="nav-items">
-                            <button class="nav-item">Algorithms</button>
-                            <button class="nav-item">Learning</button>
+                            <button class="nav-item" data-view="experiments">Algorithms</button>
+                            <button class="nav-item" data-view="learning">Learning</button>
                         </div>
                     </div>
                 </div>
@@ -70,7 +70,14 @@
                             <option value="priority">Priority</option>
                             <option value="reservation">Reservation</option>
                             <option value="deadlock">Deadlock-aware</option>
+                            <option value="rl">RL (PPO Policy)</option>
                         </select>
+                        <div id="rl-sidebar-model-group" class="rl-sidebar-model-group hidden">
+                            <label for="rl-model-select">RL Policy Model</label>
+                            <select class="scenario-select" id="rl-model-select" aria-label="RL policy model">
+                                <option value="">No trained models</option>
+                            </select>
+                        </div>
                     </div>
                 </div>
             </aside>
@@ -112,6 +119,7 @@
                         <button class="btn-action" id="step-simulation" disabled>Step</button>
                         <button class="btn-action" id="pause-simulation" disabled>Pause</button>
                         <button class="btn-action" id="resume-simulation" disabled>Resume</button>
+                        <button class="btn-action" id="replay-simulation" disabled>Playback</button>
                         <button class="btn-action" id="reset-simulation">Reset</button>
                     </div>
                     <div class="speed-control">
@@ -210,13 +218,14 @@
                                 <span class="strategy-chip">PRIORITY</span>
                                 <span class="strategy-chip">RESERVATION</span>
                                 <span class="strategy-chip">DEADLOCK</span>
+                                <label class="strategy-chip strategy-toggle"><input type="checkbox" id="experiment-include-rl" checked> RL</label>
                             </div>
                         </div>
                         <button class="btn btn-primary experiment-run" id="run-comparison">Run Comparison</button>
                     </div>
 
                     <div class="experiment-progress" id="experiment-progress" role="status" aria-live="polite">
-                        <div class="progress-copy" id="experiment-progress-copy">Ready to compare all four strategies.</div>
+                        <div class="progress-copy" id="experiment-progress-copy">Ready to compare coordination strategies.</div>
                         <div class="progress-track"><div class="progress-bar" id="experiment-progress-bar"></div></div>
                     </div>
 
@@ -229,8 +238,8 @@
                             <div class="section-title">Metric Comparison</div>
                             <div class="table-scroll">
                                 <table class="experiment-table" id="experiment-table">
-                                    <thead><tr><th>Metric</th><th>FULL</th><th>PRIORITY</th><th>RESERVATION</th><th>DEADLOCK</th></tr></thead>
-                                    <tbody><tr><td colspan="5" class="table-empty">Run a comparison to load backend metrics.</td></tr></tbody>
+                                    <thead><tr><th>Metric</th><th>FULL</th><th>PRIORITY</th><th>RESERVATION</th><th>DEADLOCK</th><th>RL</th></tr></thead>
+                                    <tbody><tr><td colspan="6" class="table-empty">Run a comparison to load backend metrics.</td></tr></tbody>
                                 </table>
                             </div>
                         </section>
@@ -246,6 +255,159 @@
                     <section class="experiment-panel experiment-history">
                         <div class="section-title">Recent Experiment History</div>
                         <div id="experiment-history-list" class="history-list"><span class="table-empty">No experiment runs yet.</span></div>
+                    </section>
+                </section>
+
+                <section id="learning-view" class="experiments-view hidden" aria-labelledby="learning-title">
+                    <div class="workspace-header">
+                        <h2 id="learning-title">Reinforcement Learning (CTDE PPO)</h2>
+                        <div class="scenario-info">
+                            <span class="scenario-name" id="rl-active-model-badge">No model loaded</span>
+                            <span class="grid-dimensions" id="rl-device-badge">Device: auto</span>
+                            <span class="grid-dimensions" id="rl-training-badge">Idle</span>
+                        </div>
+                    </div>
+
+                    <div class="rl-config-grid">
+                        <section class="experiment-panel">
+                            <div class="section-title">PPO Training Configuration</div>
+                            <div class="rl-form-grid">
+                                <div class="experiment-field">
+                                    <label for="rl-model-name">Model Name</label>
+                                    <input id="rl-model-name" class="rl-input" type="text" value="warehouse_ppo" maxlength="64">
+                                </div>
+                                <div class="experiment-field">
+                                    <label for="rl-train-scenario">Training Environment</label>
+                                    <select id="rl-train-scenario" class="scenario-select">
+                                        <option value="mixed" selected>Mixed (All Layouts + Procedural)</option>
+                                        <option value="all_maps">All Predefined Maps</option>
+                                        <option value="procedural">Procedural Random Layouts</option>
+                                        <option value="simple_warehouse">simple_warehouse</option>
+                                        <option value="narrow_corridor">narrow_corridor</option>
+                                        <option value="congested_warehouse">congested_warehouse</option>
+                                        <option value="head_on_bottleneck">head_on_bottleneck</option>
+                                        <option value="four_way_intersection">four_way_intersection</option>
+                                        <option value="double_bay_corridor">double_bay_corridor</option>
+                                    </select>
+                                </div>
+                                <div class="experiment-field">
+                                    <label for="rl-episodes">Episodes</label>
+                                    <input id="rl-episodes" class="rl-input" type="number" min="5" max="5000" value="160">
+                                </div>
+                                <div class="experiment-field">
+                                    <label for="rl-max-steps">Max Steps / Episode</label>
+                                    <input id="rl-max-steps" class="rl-input" type="number" min="10" max="500" value="80">
+                                </div>
+                                <div class="experiment-field">
+                                    <label for="rl-lr">Learning Rate</label>
+                                    <input id="rl-lr" class="rl-input" type="number" step="0.0001" min="0.00001" max="0.1" value="0.0005">
+                                </div>
+                                <div class="experiment-field">
+                                    <label for="rl-batch-size">Batch Size</label>
+                                    <input id="rl-batch-size" class="rl-input" type="number" min="16" max="2048" step="16" value="128">
+                                </div>
+                                <div class="experiment-field">
+                                    <label for="rl-rollout-steps">Rollout Steps</label>
+                                    <input id="rl-rollout-steps" class="rl-input" type="number" min="32" max="16384" step="32" value="512">
+                                </div>
+                                <div class="experiment-field">
+                                    <label for="rl-ppo-epochs">PPO Epochs</label>
+                                    <input id="rl-ppo-epochs" class="rl-input" type="number" min="1" max="20" value="4">
+                                </div>
+                                <div class="experiment-field">
+                                    <label for="rl-entropy-coef">Entropy Coef</label>
+                                    <input id="rl-entropy-coef" class="rl-input" type="number" step="0.005" min="0" max="1" value="0.025">
+                                </div>
+                                <div class="experiment-field">
+                                    <label for="rl-device">Compute Device</label>
+                                    <select id="rl-device" class="scenario-select">
+                                        <option value="auto" selected>Auto (CUDA if available)</option>
+                                        <option value="cuda">CUDA GPU</option>
+                                        <option value="cpu">CPU</option>
+                                    </select>
+                                </div>
+                                <div class="experiment-field">
+                                    <label for="rl-seed">Random Seed</label>
+                                    <input id="rl-seed" class="rl-input" type="number" min="0" value="42">
+                                </div>
+                            </div>
+                            <div class="rl-actions-row">
+                                <button class="btn btn-primary" id="rl-train-btn" type="button">Train PPO Policy</button>
+                                <button class="btn-action" id="rl-stop-btn" type="button" disabled>Stop</button>
+                                <button class="btn-action" id="rl-eval-btn" type="button">Evaluate Policy</button>
+                                <button class="btn-action" id="rl-benchmark-btn" type="button">Run Full Benchmark</button>
+                            </div>
+                        </section>
+
+                        <section class="experiment-panel">
+                            <div class="section-title">Saved Policy Checkpoints</div>
+                            <div class="rl-save-row">
+                                <input id="rl-save-name" class="rl-input" type="text" placeholder="Save loaded model as..." maxlength="64" aria-label="Save model checkpoint name">
+                                <button class="btn-action" id="rl-save-btn" type="button">Save Model</button>
+                            </div>
+                            <div id="rl-model-feedback" class="rl-model-feedback" role="status" aria-live="polite"></div>
+                            <div id="rl-models-list" class="rl-models-list">
+                                <span class="table-empty">Loading saved RL models...</span>
+                            </div>
+                        </section>
+                    </div>
+
+                    <div class="experiment-progress" id="rl-progress" role="status" aria-live="polite">
+                        <div class="progress-copy" id="rl-progress-copy">Configure PPO hyperparameters and start training or load an existing checkpoint.</div>
+                        <div class="progress-track"><div class="progress-bar rl-progress-fill" id="rl-progress-bar"></div></div>
+                    </div>
+
+                    <div class="metrics-grid" id="rl-episode-stats">
+                        <div class="metric-card"><div class="metric-value" id="rl-stat-episode">0/0</div><div class="metric-label">Episode</div></div>
+                        <div class="metric-card"><div class="metric-value" id="rl-stat-completion">0%</div><div class="metric-label">Completion</div></div>
+                        <div class="metric-card"><div class="metric-value" id="rl-stat-reward">0.0</div><div class="metric-label">Reward</div></div>
+                        <div class="metric-card"><div class="metric-value" id="rl-stat-steps">0</div><div class="metric-label">Ep Length</div></div>
+                        <div class="metric-card"><div class="metric-value" id="rl-stat-collisions">0</div><div class="metric-label">Collisions</div></div>
+                        <div class="metric-card"><div class="metric-value" id="rl-stat-deadlocks">0</div><div class="metric-label">Deadlocks</div></div>
+                        <div class="metric-card"><div class="metric-value" id="rl-stat-ploss">0.000</div><div class="metric-label">Policy Loss</div></div>
+                        <div class="metric-card"><div class="metric-value" id="rl-stat-vloss">0.000</div><div class="metric-label">Value Loss</div></div>
+                        <div class="metric-card"><div class="metric-value" id="rl-stat-entropy">0.000</div><div class="metric-label">Entropy</div></div>
+                        <div class="metric-card"><div class="metric-value" id="rl-stat-elapsed">0.0s</div><div class="metric-label">Elapsed</div></div>
+                    </div>
+
+                    <div class="experiment-results-grid" style="margin-top: 0.75rem;">
+                        <section class="experiment-panel">
+                            <div class="section-title">Training Analytics (Reward, Completion &amp; Losses)</div>
+                            <div id="rl-training-chart" class="rl-training-chart">
+                                <div class="chart-empty">Start training to visualize episode rewards and completion rate.</div>
+                            </div>
+                            <div id="rl-loss-chart" class="rl-training-chart" style="margin-top: 0.5rem;"></div>
+                        </section>
+
+                        <section class="experiment-panel">
+                            <div class="section-title">Policy Evaluation Across Maps <span id="rl-eval-overall-badge" class="rl-eval-badge"></span></div>
+                            <div class="table-scroll">
+                                <table class="experiment-table rl-eval-table" id="rl-eval-table">
+                                    <thead><tr><th>Layout</th><th>Completion</th><th>Steps</th><th>Reward</th><th>Collisions</th><th>Deadlocks</th><th>Recoveries</th></tr></thead>
+                                    <tbody><tr><td colspan="7" class="table-empty">Run Evaluate Policy to inspect per-layout performance.</td></tr></tbody>
+                                </table>
+                            </div>
+                        </section>
+                    </div>
+
+                    <section class="experiment-panel" style="margin-top: 0.75rem;">
+                        <div class="rl-benchmark-header">
+                            <div class="section-title" style="margin: 0;">Standardized Multi-Layout &amp; Unseen-Seed Benchmark</div>
+                            <div class="rl-benchmark-controls">
+                                <label for="rl-bench-seeds">Seeds</label>
+                                <input id="rl-bench-seeds" class="rl-input rl-input-compact" type="text" value="101, 202, 303" aria-label="Benchmark random seeds">
+                                <label for="rl-bench-max-steps">Max Steps</label>
+                                <input id="rl-bench-max-steps" class="rl-input rl-input-compact" type="number" min="10" max="500" value="100" aria-label="Benchmark max steps">
+                            </div>
+                        </div>
+                        <div id="rl-benchmark-summary" class="experiment-summary" style="margin: 0.75rem 0;"></div>
+                        <div class="table-scroll">
+                            <table class="experiment-table rl-benchmark-table" id="rl-benchmark-table">
+                                <thead><tr><th>Strategy</th><th>Completion (Avg ± Std)</th><th>Makespan</th><th>Path Length</th><th>Collisions</th><th>Deadlocks / Events</th><th>Recoveries (Ok/Att)</th><th>Avg Wait</th><th>Throughput</th></tr></thead>
+                                <tbody><tr><td colspan="9" class="table-empty">Click Run Full Benchmark to compare FULL, PRIORITY, RESERVATION, DEADLOCK, RL, and A* across identical layouts and unseen seeds.</td></tr></tbody>
+                            </table>
+                        </div>
+                        <div id="rl-benchmark-charts" class="experiment-charts" style="margin-top: 0.75rem;"></div>
                     </section>
                 </section>
 
@@ -327,7 +489,6 @@
                 </div>
             </div>
 
-
                             </aside>
                         <section class="builder-editor" aria-label="Interactive warehouse grid editor">
                             <div class="builder-editor-header">
@@ -382,14 +543,21 @@
                 </section>
             </main>
 
+            <div class="builder-modal hidden" id="delete-rl-model-modal" role="dialog" aria-modal="true" aria-labelledby="delete-rl-model-title">
+                <div class="builder-modal-card">
+                    <h3 id="delete-rl-model-title">Delete RL Checkpoint</h3>
+                    <p class="builder-help" id="delete-rl-model-message"></p>
+                    <p class="builder-modal-error" id="delete-rl-model-error" role="alert"></p>
+                    <div class="builder-modal-actions">
+                        <button class="btn btn-primary" id="confirm-delete-rl-model" type="button">Delete</button>
+                        <button class="btn-action" id="cancel-delete-rl-model" type="button">Cancel</button>
+                    </div>
+                </div>
+            </div>
+
     </div>
     
     <!-- JavaScript Files -->
-    <script type="module" src="../js/warehouse.js?v=4"></script>
-    
-    <!-- Global CSS -->
-    <link rel="stylesheet" href="../css/global.css">
-    <!-- Warehouse CSS -->
-    <link rel="stylesheet" href="../css/workspace.css">
+    <script type="module" src="../js/warehouse.js?v=6"></script>
 </body>
 </html>

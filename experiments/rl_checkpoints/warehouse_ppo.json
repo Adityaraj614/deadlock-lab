@@ -1,0 +1,186 @@
+{
+  "model_id": "warehouse_ppo",
+  "model_name": "warehouse_ppo",
+  "scenario_name": "mixed",
+  "episode": 300,
+  "total_episodes": 300,
+  "total_timesteps": 41524,
+  "hidden_dim": 128,
+  "obs_dim": 235,
+  "action_dim": 5,
+  "checkpoint_path": "experiments\\rl_checkpoints\\warehouse_ppo.pt",
+  "updated_at": "2026-12-02T19:15:41Z",
+  "latest_metrics": {
+    "episode": 300,
+    "scenario": "head_on_bottleneck",
+    "episode_reward": -93.85,
+    "completion_rate": 50.0,
+    "completed_agents": 2,
+    "total_agents": 4,
+    "steps": 80,
+    "collisions": 133,
+    "deadlocks": 15,
+    "waiting_steps": 85,
+    "total_timesteps": 41524,
+    "policy_loss": -0.00166,
+    "value_loss": 29.62877,
+    "entropy": 1.16713
+  },
+  "eval_summary": {
+    "overall": {
+      "avg_completion_rate": 75.0,
+      "avg_steps": 53.17,
+      "avg_reward": -111.7,
+      "avg_collisions": 98.33,
+      "avg_deadlocks": 21.5
+    },
+    "scenarios": {
+      "simple_warehouse": {
+        "avg_completion_rate": 100.0,
+        "avg_steps": 14.0,
+        "avg_reward": 39.8,
+        "avg_collisions": 0.0,
+        "avg_deadlocks": 0.0,
+        "avg_path_length": 28.0,
+        "episodes": [
+          {
+            "completion_rate": 100.0,
+            "completed_agents": 2,
+            "total_agents": 2,
+            "steps": 14,
+            "reward": 39.8,
+            "collisions": 0,
+            "deadlocks": 0,
+            "waiting_steps": 0,
+            "total_path_length": 28.0
+          }
+        ]
+      },
+      "narrow_corridor": {
+        "avg_completion_rate": 0.0,
+        "avg_steps": 80.0,
+        "avg_reward": -172.75,
+        "avg_collisions": 120.0,
+        "avg_deadlocks": 17.0,
+        "avg_path_length": 27.0,
+        "episodes": [
+          {
+            "completion_rate": 0.0,
+            "completed_agents": 0,
+            "total_agents": 2,
+            "steps": 80,
+            "reward": -172.75,
+            "collisions": 120,
+            "deadlocks": 17,
+            "waiting_steps": 120,
+            "total_path_length": 27.0
+          }
+        ]
+      },
+      "congested_warehouse": {
+        "avg_completion_rate": 100.0,
+        "avg_steps": 20.0,
+        "avg_reward": 69.6,
+        "avg_collisions": 0.0,
+        "avg_deadlocks": 0.0,
+        "avg_path_length": 56.0,
+        "episodes": [
+          {
+            "completion_rate": 100.0,
+            "completed_agents": 4,
+            "total_agents": 4,
+            "steps": 20,
+            "reward": 69.6,
+            "collisions": 0,
+            "deadlocks": 0,
+            "waiting_steps": 0,
+            "total_path_length": 56.0
+          }
+        ]
+      },
+      "head_on_bottleneck": {
+        "avg_completion_rate": 100.0,
+        "avg_steps": 74.0,
+        "avg_reward": -164.45,
+        "avg_collisions": 134.0,
+        "avg_deadlocks": 35.0,
+        "avg_path_length": 62.0,
+        "episodes": [
+          {
+            "completion_rate": 100.0,
+            "completed_agents": 4,
+            "total_agents": 4,
+            "steps": 74,
+            "reward": -164.45,
+            "collisions": 134,
+            "deadlocks": 35,
+            "waiting_steps": 134,
+            "total_path_length": 62.0
+          }
+        ]
+      },
+      "four_way_intersection": {
+        "avg_completion_rate": 100.0,
+        "avg_steps": 51.0,
+        "avg_reward": -132.4,
+        "avg_collisions": 115.0,
+        "avg_deadlocks": 29.0,
+        "avg_path_length": 60.0,
+        "episodes": [
+          {
+            "completion_rate": 100.0,
+            "completed_agents": 4,
+            "total_agents": 4,
+            "steps": 51,
+            "reward": -132.4,
+            "collisions": 115,
+            "deadlocks": 29,
+            "waiting_steps": 115,
+            "total_path_length": 60.0
+          }
+        ]
+      },
+      "double_bay_corridor": {
+        "avg_completion_rate": 50.0,
+        "avg_steps": 80.0,
+        "avg_reward": -310.0,
+        "avg_collisions": 221.0,
+        "avg_deadlocks": 48.0,
+        "avg_path_length": 157.0,
+        "episodes": [
+          {
+            "completion_rate": 50.0,
+            "completed_agents": 3,
+            "total_agents": 6,
+            "steps": 80,
+            "reward": -310.0,
+            "collisions": 221,
+            "deadlocks": 48,
+            "waiting_steps": 221,
+            "total_path_length": 157.0
+          }
+        ]
+      }
+    }
+  },
+  "config": {
+    "model_name": "warehouse_ppo",
+    "scenario_name": "mixed",
+    "total_episodes": 300,
+    "max_steps_per_episode": 80,
+    "rollout_min_transitions": 512,
+    "learning_rate": 0.0005,
+    "gamma": 0.99,
+    "gae_lambda": 0.95,
+    "clip_eps": 0.2,
+    "ppo_epochs": 4,
+    "minibatch_size": 128,
+    "entropy_coef": 0.025,
+    "value_coef": 0.5,
+    "max_grad_norm": 0.5,
+    "hidden_dim": 128,
+    "seed": 42,
+    "save_interval": 50,
+    "checkpoint_dir": "experiments/rl_checkpoints"
+  }
+}

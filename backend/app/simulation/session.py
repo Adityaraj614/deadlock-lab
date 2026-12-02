@@ -38,21 +38,54 @@ class SimulationSession:
     engine: SimulationEngine | None = None
     metrics: SimulationMetrics = field(default_factory=SimulationMetrics)
     strategy: CoordinationStrategy = CoordinationStrategy.FULL
+    policy_mode: str = "classic"
+    rl_model_id: str | None = None
     max_steps: int = 100
     reservation_table: ReservationTable | None = None
     replay: list[dict[str, Any]] = field(default_factory=list)
     paused: bool = False
     failure_reason: str | None = None
+    _rl_runner: Any = field(default=None, repr=False)
     _started_at: float | None = field(default=None, repr=False)
     _ended_at: float | None = field(default=None, repr=False)
     _paused_at: float | None = field(default=None, repr=False)
     _paused_duration: float = field(default=0.0, repr=False)
 
+    def set_strategy(
+        self,
+        strategy: CoordinationStrategy | str,
+        rl_model_id: str | None = None,
+    ) -> None:
+        if isinstance(strategy, str) and strategy.lower() == "rl":
+            from app.rl.service import get_rl_service
+
+            resolved_id, runner = get_rl_service().create_policy_runner(
+                model_id=rl_model_id or self.rl_model_id,
+                deterministic=True,
+                max_steps=self.max_steps,
+            )
+            self.policy_mode = "rl"
+            self.rl_model_id = resolved_id
+            self._rl_runner = runner
+            if self.engine is not None:
+                self._rl_runner.reset(self.state, max_steps=self.max_steps)
+        else:
+            self.policy_mode = "classic"
+            self._rl_runner = None
+            if rl_model_id is not None:
+                self.rl_model_id = rl_model_id
+            self.strategy = (
+                strategy
+                if isinstance(strategy, CoordinationStrategy)
+                else CoordinationStrategy(str(strategy).lower())
+            )
+
     def load(
         self,
         scenario_name: str,
-        strategy: CoordinationStrategy = CoordinationStrategy.FULL,
+        strategy: CoordinationStrategy | str = CoordinationStrategy.FULL,
         max_steps: int = 100,
+        rl_model_id: str | None = None,
     ) -> SimulationState:
         if max_steps < 1:
             raise ValueError("max_steps must be at least 1")
@@ -61,14 +94,16 @@ class SimulationSession:
             _build_state(scenario_name),
             strategy=strategy,
             max_steps=max_steps,
+            rl_model_id=rl_model_id,
         )
 
     def load_state(
         self,
         scenario_name: str,
         state: SimulationState,
-        strategy: CoordinationStrategy = CoordinationStrategy.FULL,
+        strategy: CoordinationStrategy | str = CoordinationStrategy.FULL,
         max_steps: int = 100,
+        rl_model_id: str | None = None,
     ) -> SimulationState:
         """Load an already validated state while preserving normal session semantics."""
         if max_steps < 1:
@@ -77,7 +112,6 @@ class SimulationSession:
         self.initial_state = state.model_copy(deep=True)
         self.metrics = SimulationMetrics()
         self.metrics.total_agents = len(state.agents)
-        self.strategy = strategy
         self.max_steps = max_steps
         self.reservation_table = ReservationTable(
             grid_width=state.grid_width,
@@ -87,6 +121,7 @@ class SimulationSession:
         self.engine = SimulationEngine(state.model_copy(deep=True), self.metrics)
         self.engine._grid_width = state.grid_width
         self.engine._grid_height = state.grid_height
+        self.set_strategy(strategy, rl_model_id=rl_model_id)
         self.paused = False
         self.failure_reason = None
         self._started_at = None
@@ -115,7 +150,8 @@ class SimulationSession:
         state = self.state
         data = state.model_dump(mode="json")
         data["scenario"] = self.scenario_name
-        data["strategy"] = self.strategy.value
+        data["strategy"] = "rl" if self.policy_mode == "rl" else self.strategy.value
+        data["rl_model_id"] = self.rl_model_id
         data["max_steps"] = self.max_steps
         data["paused"] = self.paused
         data["status"] = self.status
@@ -161,7 +197,33 @@ class SimulationSession:
         self._ended_at = time.perf_counter()
         self._update_execution_time()
 
+    def _rl_actions(self) -> list[Action]:
+        from app.rl.env import ACTION_LIST
+
+        if self._rl_runner is None:
+            from app.rl.service import get_rl_service
+
+            resolved_id, runner = get_rl_service().create_policy_runner(
+                model_id=self.rl_model_id,
+                deterministic=True,
+                max_steps=self.max_steps,
+            )
+            self.rl_model_id = resolved_id
+            self._rl_runner = runner
+            self._rl_runner.reset(self.state, max_steps=self.max_steps)
+
+        action_indices = self._rl_runner.select_actions(self.state)
+        actions: list[Action] = []
+        for agent in self.state.agents:
+            if agent.status == AgentStatus.COMPLETED or agent.position == agent.goal:
+                continue
+            act_idx = action_indices.get(agent.id, 4)
+            actions.append(Action(agent_id=agent.id, action_type=ACTION_LIST[act_idx]))
+        return actions
+
     def _actions(self) -> list[Action]:
+        if self.policy_mode == "rl":
+            return self._rl_actions()
         actions: list[Action] = []
         for agent in self.state.agents:
             if agent.status == AgentStatus.COMPLETED or agent.position == agent.goal:
@@ -233,6 +295,7 @@ class SimulationSession:
             grid_height=self.state.grid_height,
             reservation_table=self.reservation_table,
             strategy=self.strategy,
+            policy_mode=(self.policy_mode == "rl"),
         )
         moved = sum(
             abs(agent.position.x - before[agent.id].x)
@@ -295,6 +358,8 @@ class SimulationSession:
             grid_height=self.initial_state.grid_height,
             max_time=self.max_steps + 1,
         )
+        if self.policy_mode == "rl" and self._rl_runner is not None:
+            self._rl_runner.reset(self.state, max_steps=self.max_steps)
         self.paused = False
         self.failure_reason = None
         self._started_at = None

@@ -185,18 +185,20 @@ def _next_action_from_path(
 
 def run_experiment(
     scenario_name: str,
-    strategy: CoordinationStrategy = CoordinationStrategy.FULL,
+    strategy: CoordinationStrategy | str = CoordinationStrategy.FULL,
     max_steps: int = 100,
     run_id: Optional[str] = None,
+    rl_model_id: Optional[str] = None,
 ) -> dict:
     """Execute one warehouse simulation experiment.
 
     Args:
         scenario_name: Name of the scenario to load (e.g. ``"simple_warehouse"``).
-        strategy: Coordination strategy to use during simulation.
+        strategy: Coordination strategy to use during simulation (including ``"rl"``).
         max_steps: Maximum timesteps to run the simulation.
         run_id: Optional unique experiment identifier; if ``None`` one is
             generated automatically.
+        rl_model_id: Optional RL checkpoint ID when ``strategy == "rl"``.
 
     Returns:
         A dictionary containing the experiment result record with all recorded
@@ -204,7 +206,12 @@ def run_experiment(
     """
     rid = run_id or str(uuid.uuid4())
     session = SimulationSession()
-    session.load(scenario_name, strategy=strategy, max_steps=max_steps)
+    session.load(
+        scenario_name,
+        strategy=strategy,
+        max_steps=max_steps,
+        rl_model_id=rl_model_id,
+    )
     session.run()
 
     state = session.state
@@ -212,11 +219,13 @@ def run_experiment(
     final_completed = metrics.completed_agents
     completion_rate = metrics.completion_rate
     termination_reason = metrics.simulation_termination_reason or "finished early"
+    strategy_value = "rl" if session.policy_mode == "rl" else session.strategy.value
 
     result: dict[str, Any] = {
         "run_id": rid,
         "scenario": scenario_name,
-        "strategy": strategy.value,
+        "strategy": strategy_value,
+        "rl_model_id": session.rl_model_id if session.policy_mode == "rl" else None,
         "grid_width": state.grid_width,
         "grid_height": state.grid_height,
         "max_steps": max_steps,
@@ -233,6 +242,9 @@ def run_experiment(
         # Legacy compatibility alias; it has always represented blocked events.
         "blocked_steps": metrics.blocked_events,
         "deadlocks_detected": metrics.deadlocks_detected,
+        "deadlock_incidents": metrics.deadlock_incidents,
+        "deadlock_events": metrics.deadlock_incidents,
+        "deadlock_steps": metrics.deadlock_steps,
         "deadlock_recovery_attempts": metrics.deadlock_recovery_attempts,
         "successful_recoveries": metrics.successful_recoveries,
         "collisions_prevented": metrics.collisions_prevented,
@@ -254,13 +266,17 @@ def run_comparative_experiment(
     scenario_name: str,
     max_steps: int = 100,
     run_id_prefix: Optional[str] = None,
+    include_rl: bool = False,
+    rl_model_id: Optional[str] = None,
 ) -> Dict[str, dict]:
-    """Run the same warehouse scenario under all four coordination strategies.
+    """Run the same warehouse scenario under coordination strategies.
 
     Args:
         scenario_name: Name of the scenario to load.
-        max_steps: Maximum simulation steps per run.
+        max_steps: Maximum simulation steps per strategy.
         run_id_prefix: Optional prefix for generated run IDs (e.g. "compare_").
+        include_rl: When True, also evaluate the RL strategy.
+        rl_model_id: Optional RL model ID when ``include_rl`` is True.
 
     Returns:
         A dictionary mapping strategy name to its experiment result.
@@ -277,6 +293,15 @@ def run_comparative_experiment(
             run_id=run_id,
         )
         results[strategy.value] = result
+
+    if include_rl:
+        results["rl"] = run_experiment(
+            scenario_name=scenario_name,
+            strategy="rl",
+            max_steps=max_steps,
+            run_id=f"{rid_prefix}rl",
+            rl_model_id=rl_model_id,
+        )
 
     return results
 
@@ -319,28 +344,36 @@ def add_experiment_routes(app: Any) -> None:
         scenario_name: str = Body(..., embed=True),
         strategy: str = Body(..., embed=True),
         max_steps: int = Body(100, embed=True),
+        rl_model_id: Optional[str] = Body(None, embed=True),
     ) -> dict:
         """Start a single warehouse experiment.
 
         - **scenario_name**: Name of the warehouse scenario (e.g. ``"simple_warehouse"``).
-        - **strategy**: Coordination strategy name (`"full"`, `"priority"`, `"reservation"`, `"deadlock"`).
+        - **strategy**: Coordination strategy name (`"full"`, `"priority"`, `"reservation"`, `"deadlock"`, `"rl"`).
         - **max_steps**: Maximum simulation steps.
 
         Returns the experiment result record including ``run_id``.
         """
-        try:
-            strategy_enum = CoordinationStrategy(strategy.lower())
-        except ValueError:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Invalid strategy '{strategy}'. Must be one of: {[s.value for s in CoordinationStrategy]}",
-            )
+        if strategy.lower() == "rl":
+            strategy_value: CoordinationStrategy | str = "rl"
+        else:
+            try:
+                strategy_value = CoordinationStrategy(strategy.lower())
+            except ValueError:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Invalid strategy '{strategy}'. Must be one of: {[s.value for s in CoordinationStrategy] + ['rl']}",
+                )
 
-        result = run_experiment(
-            scenario_name=scenario_name,
-            strategy=strategy_enum,
-            max_steps=max_steps,
-        )
+        try:
+            result = run_experiment(
+                scenario_name=scenario_name,
+                strategy=strategy_value,
+                max_steps=max_steps,
+                rl_model_id=rl_model_id,
+            )
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
         store_result(result)
         return result
 
@@ -349,20 +382,20 @@ def add_experiment_routes(app: Any) -> None:
         scenario_name: str = Body(..., embed=True),
         max_steps: int = Body(100, embed=True),
         run_id_prefix: str = Body("compare_", embed=True),
+        include_rl: bool = Body(False, embed=True),
+        rl_model_id: Optional[str] = Body(None, embed=True),
     ) -> dict:
-        """Run a comparative experiment across all four strategies.
-
-        - **scenario_name**: Name of the warehouse scenario.
-        - **max_steps**: Maximum simulation steps per strategy.
-        - **run_id_prefix**: Prefix for generated run IDs.
-
-        Returns a dict mapping each strategy name to its experiment result.
-        """
-        results = run_comparative_experiment(
-            scenario_name=scenario_name,
-            max_steps=max_steps,
-            run_id_prefix=run_id_prefix,
-        )
+        """Run a comparative experiment across coordination strategies."""
+        try:
+            results = run_comparative_experiment(
+                scenario_name=scenario_name,
+                max_steps=max_steps,
+                run_id_prefix=run_id_prefix,
+                include_rl=include_rl,
+                rl_model_id=rl_model_id,
+            )
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
         for r in results.values():
             store_result(r)
         return results

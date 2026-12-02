@@ -550,6 +550,7 @@ def load_custom_scenario(
     name: str = Body(..., embed=True),
     strategy: str = Body("full", embed=True),
     max_steps: int = Body(100, embed=True),
+    rl_model_id: str | None = Body(None, embed=True),
 ) -> dict[str, Any]:
     """Load a saved custom scenario into the simulation."""
     custom_scenarios = _load_custom_scenarios()
@@ -560,10 +561,7 @@ def load_custom_scenario(
     scenario = _validate_custom_scenario(scenario)
 
     # Validate strategy
-    try:
-        strategy_enum = CoordinationStrategy(strategy.lower())
-    except (AttributeError, ValueError) as exc:
-        raise HTTPException(status_code=400, detail=f"Invalid strategy '{strategy}'") from exc
+    strategy_value = _parse_strategy(strategy)
     if type(max_steps) is not int or max_steps < 1:
         raise HTTPException(status_code=400, detail="max_steps must be a positive integer")
 
@@ -593,7 +591,16 @@ def load_custom_scenario(
         environment.place_goal(Goal.model_validate(goal_data))
 
     state = _build_state_from_environment(environment)
-    _SESSION.load_state(name, state, strategy=strategy_enum, max_steps=max_steps)
+    try:
+        _SESSION.load_state(
+            name,
+            state,
+            strategy=strategy_value,
+            max_steps=max_steps,
+            rl_model_id=rl_model_id,
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     return _SESSION.serialize_state()
 
@@ -617,12 +624,14 @@ def _require_session() -> SimulationSession:
     return _SESSION
 
 
-def _parse_strategy(value: str | None) -> CoordinationStrategy:
+def _parse_strategy(value: str | None) -> CoordinationStrategy | str:
     if value is None:
-        return _SESSION.strategy
+        return "rl" if _SESSION.policy_mode == "rl" else _SESSION.strategy
+    if isinstance(value, str) and value.lower() == "rl":
+        return "rl"
     try:
         return CoordinationStrategy(value.lower())
-    except ValueError as exc:
+    except (AttributeError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=f"Invalid strategy '{value}'") from exc
 
 
@@ -643,8 +652,14 @@ def _parse_actions(options: dict | None) -> list[Action] | None:
 @app.post("/api/simulate/step", tags=["simulation"])
 def simulate_step(options: dict | None = Body(default=None)) -> dict:
     session = _require_session()
-    if options and "strategy" in options:
-        session.strategy = _parse_strategy(options["strategy"])
+    if options and ("strategy" in options or "rl_model_id" in options):
+        try:
+            session.set_strategy(
+                _parse_strategy(options.get("strategy")),
+                rl_model_id=options.get("rl_model_id"),
+            )
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
     try:
         session.step(_parse_actions(options))
         return session.serialize_state()
@@ -655,8 +670,14 @@ def simulate_step(options: dict | None = Body(default=None)) -> dict:
 def simulate_run(options: dict | None = Body(default=None)) -> dict:
     session = _require_session()
     options = options or {}
-    if "strategy" in options:
-        session.strategy = _parse_strategy(options["strategy"])
+    if "strategy" in options or "rl_model_id" in options:
+        try:
+            session.set_strategy(
+                _parse_strategy(options.get("strategy")),
+                rl_model_id=options.get("rl_model_id"),
+            )
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
     if "actions" in options:
         raise HTTPException(status_code=400, detail="actions are supported by the step endpoint only")
     steps = options.get("steps", options.get("max_steps"))
@@ -677,11 +698,14 @@ def simulate_reset() -> dict:
 def simulate_load_scenario(name: str, options: dict | None = Body(default=None)) -> dict:
     options = options or {}
     strategy = _parse_strategy(options.get("strategy")) if options.get("strategy") else CoordinationStrategy.FULL
+    rl_model_id = options.get("rl_model_id")
     max_steps = options.get("max_steps", 100)
     if not isinstance(max_steps, int):
         raise HTTPException(status_code=400, detail="max_steps must be an integer")
     try:
-        _SESSION.load(name, strategy=strategy, max_steps=max_steps)
+        _SESSION.load(name, strategy=strategy, max_steps=max_steps, rl_model_id=rl_model_id)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=404 if "not found" in str(exc).lower() else 400, detail=str(exc)) from exc
     return _SESSION.serialize_state()
@@ -721,5 +745,7 @@ def get_replay() -> dict:
 # --- Experiment Endpoints ---
 
 from app.experiment import add_experiment_routes
+from app.rl.router import router as rl_router
 
 add_experiment_routes(app)
+app.include_router(rl_router)

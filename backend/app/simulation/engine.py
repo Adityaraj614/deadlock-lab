@@ -37,6 +37,7 @@ class SimulationEngine:
             self.metrics.deadlock_recovery_attempts = 0
             self.metrics.successful_recoveries = 0
             self.metrics.deadlock_incidents = 0
+            self.metrics.deadlock_steps = 0
             self.metrics.clear_deadlock_incident()
             self.metrics.total_path_length = 0.0
             self.metrics.average_steps_per_completed = 0.0
@@ -53,6 +54,7 @@ class SimulationEngine:
         grid_height: int | None = None,
         reservation_table: object | None = None,
         strategy: CoordinationStrategy = CoordinationStrategy.FULL,
+        policy_mode: bool = False,
     ) -> SimulationState:
         """Advance the simulation by one timestep.
 
@@ -62,6 +64,8 @@ class SimulationEngine:
         If not provided, defaults of 10x10 are used.
         ``strategy`` controls the coordination strategy to use during the step.
         The default ``CoordinationStrategy.FULL`` preserves the existing behavior.
+        When ``policy_mode=True``, ``MultiAgentExecutor.execute_policy_step``
+        is used so learned policies resolve conflicts without heuristic recovery.
         """
 
         if self.state.is_finished:
@@ -80,16 +84,25 @@ class SimulationEngine:
         if actions is None:
             actions = []
 
-        self.state = MultiAgentExecutor.execute(
-            self.state,
-            actions,
-            w,
-            h,
-            time=self.state.current_step,
-            reservation_table=reservation_table,
-            metrics=self.metrics,
-            strategy=strategy,
-        )
+        if policy_mode:
+            self.state, _ = MultiAgentExecutor.execute_policy_step(
+                self.state,
+                actions,
+                w,
+                h,
+                metrics=self.metrics,
+            )
+        else:
+            self.state = MultiAgentExecutor.execute(
+                self.state,
+                actions,
+                w,
+                h,
+                time=self.state.current_step,
+                reservation_table=reservation_table,
+                metrics=self.metrics,
+                strategy=strategy,
+            )
 
         self.state.current_step += 1
         self.state.is_running = True

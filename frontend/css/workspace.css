@@ -1362,6 +1362,180 @@ body {
 .chart-bar.strategy-priority { background: #60a5fa; }
 .chart-bar.strategy-reservation { background: #34d399; }
 .chart-bar.strategy-deadlock { background: #c084fc; }
+.chart-bar.strategy-rl { background: #f59e0b; }
+.chart-bar.strategy-astar { background: #94a3b8; }
+
+.rl-sidebar-model-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    margin-top: 0.25rem;
+}
+
+.strategy-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    cursor: pointer;
+}
+
+.rl-config-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(260px, 0.9fr);
+    gap: 0.75rem;
+    margin-bottom: 0.75rem;
+}
+
+.rl-form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 0.65rem;
+}
+
+.rl-input {
+    width: 100%;
+    height: 34px;
+    box-sizing: border-box;
+    padding: 0 0.65rem;
+    color: var(--text-primary);
+    background-color: var(--bg-primary);
+    border: 1px solid var(--border-default);
+    border-radius: 4px;
+    font: inherit;
+    font-size: 0.76rem;
+}
+
+.rl-input:focus {
+    outline: none;
+    border-color: var(--gold);
+    box-shadow: 0 0 0 2px rgba(212, 173, 98, 0.12);
+}
+
+.rl-actions-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.85rem;
+}
+
+.rl-models-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    max-height: 220px;
+    overflow-y: auto;
+}
+
+.rl-model-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.5rem 0.6rem;
+    background: var(--bg-primary);
+    border: 1px solid var(--border-default);
+    border-radius: 4px;
+    font-size: 0.74rem;
+}
+
+.rl-model-item.is-loaded {
+    border-color: var(--gold);
+    background: rgba(212, 173, 98, 0.08);
+}
+
+.rl-model-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 0.12rem;
+    min-width: 0;
+}
+
+.rl-model-meta strong {
+    color: var(--text-primary);
+    font-size: 0.76rem;
+}
+
+.rl-model-meta small {
+    color: var(--text-secondary);
+    font-size: 0.66rem;
+}
+
+.rl-model-actions {
+    display: flex;
+    gap: 0.3rem;
+    flex-shrink: 0;
+}
+
+.rl-model-actions button {
+    padding: 0.25rem 0.5rem;
+    font-size: 0.68rem;
+}
+
+.rl-training-chart svg {
+    width: 100%;
+    height: 170px;
+    display: block;
+}
+
+.rl-save-row {
+    display: flex;
+    gap: 0.45rem;
+    margin-bottom: 0.45rem;
+}
+
+.rl-save-row .rl-input {
+    flex: 1;
+    min-width: 0;
+}
+
+.rl-model-feedback {
+    min-height: 1.1rem;
+    font-size: 0.72rem;
+    color: var(--gold-light);
+    margin-bottom: 0.35rem;
+}
+
+.rl-model-feedback.is-error {
+    color: #f87171;
+}
+
+.rl-eval-badge {
+    font-size: 0.7rem;
+    color: var(--gold-light);
+    margin-left: 0.5rem;
+    text-transform: none;
+    letter-spacing: 0;
+}
+
+.rl-benchmark-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.65rem;
+}
+
+.rl-benchmark-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.72rem;
+    color: var(--text-secondary);
+}
+
+.rl-input-compact {
+    width: 110px;
+    height: 28px;
+    font-size: 0.72rem;
+}
+
+.rl-benchmark-table th:not(:first-child),
+.rl-benchmark-table td:not(:first-child),
+.rl-eval-table th:not(:first-child),
+.rl-eval-table td:not(:first-child) {
+    width: auto;
+}
 
 .chart-bar.best-bar {
     box-shadow: 0 0 0 1px var(--text-primary), 0 0 8px rgba(212, 180, 117, 0.45);

@@ -82,7 +82,14 @@ def test_delete_nonexistent_custom_scenario_is_404(client):
 
 def test_predefined_scenarios_are_all_protected_and_remain_available(client):
     predefined = set(api_main._SCENARIOS)
-    assert predefined == {"simple_warehouse", "narrow_corridor", "congested_warehouse"}
+    assert predefined == {
+        "simple_warehouse",
+        "narrow_corridor",
+        "congested_warehouse",
+        "head_on_bottleneck",
+        "four_way_intersection",
+        "double_bay_corridor",
+    }
 
     for name in sorted(predefined):
         response = client.delete(f"/api/custom-scenarios/{name}")

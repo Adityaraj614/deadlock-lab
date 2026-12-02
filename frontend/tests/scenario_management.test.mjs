@@ -24,7 +24,7 @@ test('successful deletion refreshes every scenario selector and clears the build
 });
 
 test('launch navigates only after the custom scenario load succeeds', () => {
-    const loadAndNavigate = /const state = await apiLoadCustomScenario\(name, selectedStrategy\(\), 100\);[\s\S]*?showView\('simulation'\);/;
+    const loadAndNavigate = /const state = await apiLoadCustomScenario\(name, selectedStrategy\(\), 100(?:, selectedRlModelId\(\))?\);[\s\S]*?showView\('simulation'\);/;
     assert.match(warehouseSource, loadAndNavigate);
     assert.match(warehouseSource, /Failed to launch scenario: \$\{error\.message\}/);
 });

@@ -27,6 +27,7 @@ class SimulationMetrics:
     deadlock_recovery_attempts: int = 0
     successful_recoveries: int = 0
     deadlock_incidents: int = 0
+    deadlock_steps: int = 0
     total_path_length: float = 0.0
     average_steps_per_completed: float = 0.0
     simulation_complete: bool = False
@@ -95,6 +96,10 @@ class SimulationMetrics:
     def clear_deadlock_incident(self) -> None:
         self._active_deadlock = frozenset()
 
+    def record_deadlock_step(self) -> None:
+        """Record a simulation step in which at least one deadlock cycle exists."""
+        self.deadlock_steps += 1
+
     def record_deadlock_recovery_attempt(self) -> None:
         """Record a deadlock recovery attempt."""
         self.deadlock_recovery_attempts += 1
@@ -158,6 +163,8 @@ class SimulationMetrics:
             "recovery_attempts": self.deadlock_recovery_attempts,
             "successful_recoveries": self.successful_recoveries,
             "deadlock_incidents": self.deadlock_incidents,
+            "deadlock_events": self.deadlock_incidents,
+            "deadlock_steps": self.deadlock_steps,
             "total_path_length": self.total_path_length,
             "average_steps_per_completed": self.average_steps_per_completed,
             "simulation_complete": self.simulation_complete,

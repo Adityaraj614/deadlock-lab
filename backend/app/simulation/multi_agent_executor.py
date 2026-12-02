@@ -593,6 +593,8 @@ class MultiAgentExecutor:
         # Recover only a newly observed deadlock. A persistent cycle is kept
         # active in the metrics object and is not counted repeatedly.
         if deadlock_enabled and deadlocked_agents and metrics is not None:
+            if hasattr(metrics, "record_deadlock_step"):
+                metrics.record_deadlock_step()
             is_new_incident = True
             if metrics is not None and hasattr(metrics, "record_deadlock_incident"):
                 is_new_incident = metrics.record_deadlock_incident(deadlocked_agents)
@@ -667,3 +669,89 @@ class MultiAgentExecutor:
                 pass
 
         return new_state
+
+    @staticmethod
+    def execute_policy_step(
+        state: SimulationState,
+        actions: list[Action],
+        grid_width: int,
+        grid_height: int,
+        metrics: Optional[object] = None,
+    ) -> tuple[SimulationState, dict[str, set[str]]]:
+        """Execute one timestep for learned/policy actions with collision safety.
+
+        Enforces bounds, obstacles, vertex conflicts, edge swaps, and
+        occupied-destination safety without invoking heuristic deadlock
+        recovery, while recording collision and deadlock diagnostics.
+        """
+        proposals = MultiAgentExecutor.calculate_proposals(
+            state, actions, grid_width, grid_height
+        )
+        vertex_conflicts = MultiAgentExecutor.detect_vertex_conflicts(proposals)
+        edge_conflicts = MultiAgentExecutor.detect_edge_conflicts(state, proposals)
+        occupied_conflicts = MultiAgentExecutor.detect_occupied_destination_conflicts(
+            state, proposals
+        )
+        conflicts = vertex_conflicts | edge_conflicts | occupied_conflicts
+
+        deadlocked_agents = DeadlockDetector.detect_deadlocks(
+            state,
+            proposals,
+            include_shared_destinations=True,
+        )
+
+        new_state = MultiAgentExecutor.apply_proposals(state, proposals, conflicts)
+
+        # For learned policies, an uncompleted agent that voluntarily chooses
+        # WAIT (so apply_proposals marked it IDLE at a non-goal cell) is still
+        # waiting rather than executing a move, matching waiting_steps semantics
+        # of classical strategies.
+        original_by_id = {agent.id: agent for agent in state.agents}
+        for agent in new_state.agents:
+            if (
+                agent.id not in conflicts
+                and agent.status == AgentStatus.IDLE
+                and agent.position != agent.goal
+            ):
+                agent.status = AgentStatus.WAITING
+
+        if metrics is not None:
+            if hasattr(metrics, "record_step"):
+                metrics.record_step(new_state)
+            if hasattr(metrics, "record_collision_prevented"):
+                for _ in conflicts:
+                    metrics.record_collision_prevented()
+            if hasattr(metrics, "record_blocked_events"):
+                metrics.record_blocked_events(len(conflicts))
+            if deadlocked_agents:
+                if hasattr(metrics, "record_deadlock_step"):
+                    metrics.record_deadlock_step()
+                if hasattr(metrics, "record_deadlock_incident"):
+                    metrics.record_deadlock_incident(deadlocked_agents)
+                elif hasattr(metrics, "record_deadlock_detected"):
+                    metrics.record_deadlock_detected()
+            else:
+                active_dl = getattr(metrics, "_active_deadlock", frozenset())
+                if active_dl:
+                    # The learned policy resolved the active deadlock on its own
+                    # when at least one previously deadlocked agent moved safely.
+                    any_moved = any(
+                        agent.position != original_by_id[agent.id].position
+                        for agent in new_state.agents
+                        if agent.id in active_dl and agent.id in original_by_id
+                    )
+                    if any_moved:
+                        if hasattr(metrics, "record_deadlock_recovery_attempt"):
+                            metrics.record_deadlock_recovery_attempt()
+                        if hasattr(metrics, "record_successful_recovery"):
+                            metrics.record_successful_recovery()
+                if hasattr(metrics, "clear_deadlock_incident"):
+                    metrics.clear_deadlock_incident()
+
+        return new_state, {
+            "conflicts": conflicts,
+            "vertex_conflicts": vertex_conflicts,
+            "edge_conflicts": edge_conflicts,
+            "occupied_conflicts": occupied_conflicts,
+            "deadlocked_agents": deadlocked_agents,
+        }

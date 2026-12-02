@@ -7,8 +7,18 @@ import {
     simulateReset,
     simulatePause,
     simulateResume,
+    getSimulationReplay,
     runExperimentComparison,
     listExperimentResults,
+    listRlModels,
+    loadRlModel,
+    saveRlModel,
+    deleteRlModel,
+    startRlTraining,
+    stopRlTraining,
+    getRlTrainingStatus,
+    evaluateRlPolicy,
+    runRlBenchmark,
     listCustomScenarios as apiListCustomScenarios,
     createCustomScenario as apiCreateCustomScenario,
     getCustomScenario as apiGetCustomScenario,
@@ -16,7 +26,7 @@ import {
     deleteCustomScenario as apiDeleteCustomScenario,
     loadCustomScenario as apiLoadCustomScenario,
     formatStep,
-} from './api.js?v=4';
+} from './api.js?v=6';
 import { navigateBackHome } from './navigation.js';
 import { validateBuilderScenario, checkReachability } from './scenario_validation.js';
 import { addRobot, cancelRobotSelection, moveRobot, selectRobot } from './builder_state.js';
@@ -24,13 +34,16 @@ import { addRobot, cancelRobotSelection, moveRobot, selectRobot } from './builde
 let currentState = null;
 let recentEvents = [];
 let experimentRunning = false;
+let rlTrainingPollTimer = null;
+let replayPlaybackTimer = null;
 let builderScenario = createBuilderScenario(12, 12);
 let builderTool = 'obstacle';
 let selectedRobotId = null;
 let builderScenarioName = null;
 let builderScenarioSaved = false;
 let builderScenarioPersisted = false;
-const experimentStrategies = ['full', 'priority', 'reservation', 'deadlock'];
+const baseExperimentStrategies = ['full', 'priority', 'reservation', 'deadlock'];
+let experimentStrategies = [...baseExperimentStrategies, 'rl'];
 const experimentMetricDefinitions = [
     { key: 'completed_agents', label: 'Robots completed', direction: 'max', format: value => value },
     { key: 'current_step', label: 'Simulation steps', direction: 'min', format: value => value },
@@ -38,6 +51,7 @@ const experimentMetricDefinitions = [
     { key: 'waiting_steps', label: 'Waiting time', direction: 'min', format: value => value },
     { key: 'blocked_events', label: 'Blocked events', direction: 'min', format: value => value },
     { key: 'deadlocks_detected', label: 'Deadlocks detected', direction: 'min', format: value => value },
+    { key: 'deadlock_events', label: 'Deadlock events', direction: 'min', format: value => value },
     { key: 'successful_recoveries', label: 'Successful recoveries', direction: null, format: value => value },
     { key: 'recovery_attempts', label: 'Recovery attempts', direction: 'min', format: value => value },
     { key: 'collisions_prevented', label: 'Collisions prevented', direction: null, format: value => value },
@@ -334,6 +348,8 @@ function initializeScenarioBuilder() {
     document.getElementById('cancel-create-scenario')?.addEventListener('click', closeScenarioNameModal);
     document.getElementById('confirm-delete-scenario')?.addEventListener('click', confirmDeleteCustomScenario);
     document.getElementById('cancel-delete-scenario')?.addEventListener('click', closeDeleteScenarioModal);
+    document.getElementById('confirm-delete-rl-model')?.addEventListener('click', confirmDeleteRlModel);
+    document.getElementById('cancel-delete-rl-model')?.addEventListener('click', closeDeleteRlModelModal);
     document.getElementById('builder-height')?.addEventListener('input', updateBuilderValidation);
     document.getElementById('custom-scenario-select')?.addEventListener('change', event => loadCustomScenario(event.target.value));
     renderBuilderGrid();
@@ -364,6 +380,29 @@ async function populateScenarioSelectors() {
         if (names.includes(previous)) select.value = previous;
         else if (id === 'scenario-select' && names.length) select.value = names[0];
     });
+    const rlTrainSelect = document.getElementById('rl-train-scenario');
+    if (rlTrainSelect) {
+        const previous = rlTrainSelect.value || 'mixed';
+        const fixed = [
+            ['mixed', 'Mixed (All Layouts + Procedural)'],
+            ['all_maps', 'All Predefined Maps'],
+            ['procedural', 'Procedural Random Layouts'],
+        ];
+        rlTrainSelect.replaceChildren();
+        fixed.forEach(([val, label]) => {
+            const opt = document.createElement('option');
+            opt.value = val;
+            opt.textContent = label;
+            rlTrainSelect.append(opt);
+        });
+        names.forEach(name => {
+            const opt = document.createElement('option');
+            opt.value = name;
+            opt.textContent = name;
+            rlTrainSelect.append(opt);
+        });
+        rlTrainSelect.value = [...rlTrainSelect.options].some(o => o.value === previous) ? previous : 'mixed';
+    }
 }
 
 async function saveCustomScenario(name) {
@@ -497,7 +536,10 @@ async function handleLaunchCustomScenario() {
     }
 
     try {
-        const state = await apiLoadCustomScenario(name, selectedStrategy(), 100);
+        if (selectedStrategy() === 'rl' && selectedRlModelId()) {
+            await loadRlModel(selectedRlModelId());
+        }
+        const state = await apiLoadCustomScenario(name, selectedStrategy(), 100, selectedRlModelId());
         currentState = state;
         renderState(state);
         setBusy(false);
@@ -699,18 +741,28 @@ async function populateCustomScenarioDropdown(selectedName = '', autoLoad = true
 document.addEventListener('DOMContentLoaded', () => {
     window.navigateBackHome = navigateBackHome;
     document.getElementById('scenario-select')?.addEventListener('change', handleLoadScenario);
+    document.getElementById('strategy-select')?.addEventListener('change', handleStrategyChange);
+    document.getElementById('rl-model-select')?.addEventListener('change', handleSidebarRlModelChange);
     document.getElementById('load-scenario')?.addEventListener('click', handleLoadScenario);
     document.getElementById('run-simulation')?.addEventListener('click', handleRunSimulation);
     document.getElementById('step-simulation')?.addEventListener('click', handleStepSimulation);
     document.getElementById('pause-simulation')?.addEventListener('click', handlePauseSimulation);
     document.getElementById('resume-simulation')?.addEventListener('click', handleResumeSimulation);
+    document.getElementById('replay-simulation')?.addEventListener('click', handleReplaySimulation);
     document.getElementById('reset-simulation')?.addEventListener('click', handleResetSimulation);
     document.querySelectorAll('.nav-item[data-view]').forEach(item => {
         item.addEventListener('click', () => showView(item.dataset.view));
     });
     document.getElementById('run-comparison')?.addEventListener('click', handleRunComparison);
+    document.getElementById('rl-train-btn')?.addEventListener('click', handleStartRlTraining);
+    document.getElementById('rl-stop-btn')?.addEventListener('click', handleStopRlTraining);
+    document.getElementById('rl-eval-btn')?.addEventListener('click', handleEvaluateRl);
+    document.getElementById('rl-benchmark-btn')?.addEventListener('click', handleRunRlBenchmark);
+    document.getElementById('rl-save-btn')?.addEventListener('click', handleSaveRlModel);
     loadExperimentHistory();
     populateScenarioSelectors().catch(error => addEvent(`Error loading scenarios: ${error.message}`));
+    refreshRlModels().catch(() => {});
+    pollRlTrainingStatus().catch(() => {});
     checkBackendStatus();
     window.setInterval(checkBackendStatus, 5000);
 
@@ -724,9 +776,11 @@ document.addEventListener('DOMContentLoaded', () => {
 function showView(view) {
     const experiments = view === 'experiments';
     const scenarioBuilder = view === 'scenario-builder';
-    const workspaceView = experiments || scenarioBuilder;
+    const learning = view === 'learning';
+    const workspaceView = experiments || scenarioBuilder || learning;
     document.getElementById('simulation-view')?.classList.toggle('hidden', workspaceView);
     document.getElementById('experiments-view')?.classList.toggle('hidden', !experiments);
+    document.getElementById('learning-view')?.classList.toggle('hidden', !learning);
     document.getElementById('scenario-builder-view')?.classList.toggle('hidden', !scenarioBuilder);
     document.querySelector('.side-panel')?.classList.toggle('hidden', workspaceView);
     document.querySelectorAll('.nav-item[data-view]').forEach(item => {
@@ -734,14 +788,47 @@ function showView(view) {
     });
     const status = document.getElementById('info-status-text');
     if (!workspaceView && status) status.innerHTML = '<p>Simulation stopped</p>';
+    if (learning) {
+        refreshRlModels().catch(() => {});
+        pollRlTrainingStatus().catch(() => {});
+    }
 }
 
 function selectedStrategy() {
     return document.getElementById('strategy-select')?.value || 'full';
 }
 
+function selectedRlModelId() {
+    const val = document.getElementById('rl-model-select')?.value;
+    return val || null;
+}
+
 function selectedScenario() {
     return document.getElementById('scenario-select')?.value || '';
+}
+
+function syncSidebarRlModelVisibility() {
+    const group = document.getElementById('rl-sidebar-model-group');
+    if (group) group.classList.toggle('hidden', selectedStrategy() !== 'rl');
+}
+
+async function handleStrategyChange() {
+    syncSidebarRlModelVisibility();
+    if (selectedStrategy() === 'rl') {
+        await refreshRlModels().catch(() => {});
+    }
+}
+
+async function handleSidebarRlModelChange() {
+    const modelId = selectedRlModelId();
+    if (!modelId) return;
+    try {
+        await loadRlModel(modelId);
+        await refreshRlModels();
+        addEvent(`Loaded RL model '${modelId}'`);
+    } catch (error) {
+        addEvent(`Error loading RL model: ${error.message}`);
+    }
 }
 
 async function checkBackendStatus() {
@@ -752,21 +839,44 @@ async function checkBackendStatus() {
     if (text) text.textContent = connected ? 'Connected' : 'Disconnected';
 }
 
+function stopReplayPlayback() {
+    if (replayPlaybackTimer !== null) {
+        window.clearInterval(replayPlaybackTimer);
+        replayPlaybackTimer = null;
+    }
+}
+
 async function handleLoadScenario() {
+    stopReplayPlayback();
     const name = selectedScenario();
     if (!name) return;
-    await request(async () => loadScenario(name, selectedStrategy()), 'Scenario loaded');
+    if (selectedStrategy() === 'rl' && !selectedRlModelId()) {
+        addEvent('Error: No RL model available. Train or select a model in Learning first.');
+        return;
+    }
+    await request(async () => loadScenario(name, selectedStrategy(), 100, selectedRlModelId()), 'Scenario loaded');
 }
 
 async function handleRunSimulation() {
-    await request(async () => simulateRun(100, selectedStrategy()), 'Simulation run completed');
+    stopReplayPlayback();
+    if (selectedStrategy() === 'rl' && !selectedRlModelId()) {
+        addEvent('Error: No RL model selected. Train or select a model in Learning first.');
+        return;
+    }
+    await request(async () => simulateRun(100, selectedStrategy(), selectedRlModelId()), 'Simulation run completed');
 }
 
 async function handleStepSimulation() {
-    await request(async () => simulateStep([], selectedStrategy()), 'Simulation stepped');
+    stopReplayPlayback();
+    if (selectedStrategy() === 'rl' && !selectedRlModelId()) {
+        addEvent('Error: No RL model selected. Train or select a model in Learning first.');
+        return;
+    }
+    await request(async () => simulateStep([], selectedStrategy(), selectedRlModelId()), 'Simulation stepped');
 }
 
 async function handlePauseSimulation() {
+    stopReplayPlayback();
     await request(simulatePause, 'Simulation paused');
 }
 
@@ -775,19 +885,47 @@ async function handleResumeSimulation() {
 }
 
 async function handleResetSimulation() {
+    stopReplayPlayback();
     await request(simulateReset, 'Simulation reset');
+}
+
+async function handleReplaySimulation() {
+    stopReplayPlayback();
+    try {
+        const data = await getSimulationReplay();
+        const snapshots = data.snapshots || [];
+        if (!snapshots.length) return;
+        const speed = Number.parseInt(document.getElementById('speed-select')?.value || '1', 10) || 1;
+        const intervalMs = Math.max(40, Math.round(320 / speed));
+        let index = 0;
+        renderState(snapshots[0]);
+        replayPlaybackTimer = window.setInterval(() => {
+            index += 1;
+            if (index >= snapshots.length) {
+                stopReplayPlayback();
+                addEvent(`Playback finished (${snapshots.length - 1} steps)`);
+                return;
+            }
+            currentState = snapshots[index];
+            renderState(currentState);
+        }, intervalMs);
+    } catch (error) {
+        addEvent(`Replay error: ${error.message}`);
+    }
 }
 
 async function handleRunComparison() {
     if (experimentRunning) return;
     const scenario = document.getElementById('experiment-scenario')?.value;
     if (!scenario) return;
+    const includeRl = Boolean(document.getElementById('experiment-include-rl')?.checked);
+    experimentStrategies = includeRl ? [...baseExperimentStrategies, 'rl'] : [...baseExperimentStrategies];
 
     experimentRunning = true;
     setExperimentBusy(true);
-    setExperimentProgress('Running FULL, PRIORITY, RESERVATION and DEADLOCK independently…', true);
+    setExperimentProgress(`Running ${experimentStrategies.map(s => s.toUpperCase()).join(', ')} independently…`, true);
     try {
-        const results = await runExperimentComparison(scenario, 100);
+        const results = await runExperimentComparison(scenario, 100, includeRl, selectedRlModelId());
         renderExperimentResults(results, scenario);
         setExperimentProgress('Comparison complete. Results loaded from the backend.', false);
         await loadExperimentHistory();
@@ -872,6 +1010,10 @@ function renderExperimentResults(results, scenario) {
         }).join('');
     }
 
+    const thead = document.querySelector('#experiment-table thead');
+    if (thead) {
+        thead.innerHTML = `<tr><th>Metric</th>${experimentStrategies.map(s => `<th>${s.toUpperCase()}</th>`).join('')}</tr>`;
+    }
     const table = document.querySelector('#experiment-table tbody');
     if (table) {
         table.innerHTML = experimentMetricDefinitions.map(definition => {
@@ -944,13 +1086,15 @@ async function request(operation, message) {
 function setBusy(busy) {
     const status = currentState?.status;
     const terminal = status === 'completed' || status === 'max_steps_reached' || status === 'failed';
-    document.querySelectorAll('.btn-action').forEach(button => {
+    document.querySelectorAll('#simulation-view .btn-action').forEach(button => {
         if (button.id === 'pause-simulation') {
             button.disabled = busy || !currentState || status !== 'running';
         } else if (button.id === 'resume-simulation') {
             button.disabled = busy || !currentState || status !== 'paused';
         } else if (button.id === 'run-simulation' || button.id === 'step-simulation') {
             button.disabled = busy || !currentState || terminal || status === 'paused';
+        } else if (button.id === 'replay-simulation') {
+            button.disabled = busy || !currentState || (currentState.current_step ?? 0) < 1;
         } else {
             button.disabled = busy || (!currentState && button.id !== 'reset-simulation');
         }
@@ -1104,4 +1248,546 @@ function clearEvents() {
     const recent = document.getElementById('info-events-content');
     if (recent) recent.innerHTML = '<p>No events</p>';
     setInfoSectionVisible('info-events', false);
+}
+
+/* ==========================================================================
+   Reinforcement Learning (PPO) Controls, Training, Evaluation & Benchmarks
+   ========================================================================== */
+
+function setRlModelFeedback(message, isError = false) {
+    const el = document.getElementById('rl-model-feedback');
+    if (!el) return;
+    el.textContent = message;
+    el.classList.toggle('is-error', isError);
+}
+
+function requestDeleteRlModel(modelId) {
+    const modal = document.getElementById('delete-rl-model-modal');
+    const message = document.getElementById('delete-rl-model-message');
+    const error = document.getElementById('delete-rl-model-error');
+    if (!modal || !message) return;
+    modal.dataset.modelId = modelId;
+    message.textContent = `Delete '${modelId}' permanently? This action cannot be undone.`;
+    if (error) error.textContent = '';
+    modal.classList.remove('hidden');
+    document.getElementById('cancel-delete-rl-model')?.focus();
+}
+
+function closeDeleteRlModelModal() {
+    document.getElementById('delete-rl-model-modal')?.classList.add('hidden');
+}
+
+async function confirmDeleteRlModel() {
+    const modal = document.getElementById('delete-rl-model-modal');
+    const error = document.getElementById('delete-rl-model-error');
+    const modelId = modal?.dataset.modelId || '';
+    if (!modelId) return closeDeleteRlModelModal();
+    try {
+        await deleteRlModel(modelId);
+        closeDeleteRlModelModal();
+        await refreshRlModels();
+        setRlModelFeedback(`Deleted checkpoint '${modelId}'.`, false);
+    } catch (errorValue) {
+        if (error) error.textContent = `Unable to delete '${modelId}': ${errorValue.message}`;
+        setRlModelFeedback(`Failed to delete '${modelId}': ${errorValue.message}`, true);
+    }
+}
+
+function updateDeviceBadge(data) {
+    const badge = document.getElementById('rl-device-badge');
+    if (!badge || !data) return;
+    if (data.cuda_available) {
+        const gpuName = data.cuda_device_name || 'CUDA GPU';
+        badge.textContent = data.device === 'cpu' ? `CPU (${gpuName} available)` : `GPU: ${gpuName}`;
+    } else {
+        badge.textContent = `Device: ${String(data.device || 'cpu').toUpperCase()}`;
+    }
+}
+
+async function refreshRlModels() {
+    const data = await listRlModels();
+    const models = data.models || [];
+    const loadedId = data.loaded_model_id || (models[0]?.model_id ?? '');
+    updateDeviceBadge(data);
+
+    const sidebarSelect = document.getElementById('rl-model-select');
+    if (sidebarSelect) {
+        const previous = sidebarSelect.value;
+        sidebarSelect.replaceChildren();
+        if (!models.length) {
+            const opt = document.createElement('option');
+            opt.value = '';
+            opt.textContent = 'No trained models';
+            sidebarSelect.append(opt);
+        } else {
+            models.forEach(model => {
+                const opt = document.createElement('option');
+                opt.value = model.model_id;
+                opt.textContent = `${model.model_name || model.model_id} (${model.scenario_name || 'mixed'}, ep ${model.episode ?? 0})`;
+                sidebarSelect.append(opt);
+            });
+            sidebarSelect.value = models.some(m => m.model_id === previous) ? previous : loadedId;
+        }
+    }
+
+    const badge = document.getElementById('rl-active-model-badge');
+    if (badge) {
+        badge.textContent = loadedId ? `Loaded: ${loadedId}` : 'No model loaded';
+    }
+
+    const listEl = document.getElementById('rl-models-list');
+    if (listEl) {
+        if (!models.length) {
+            listEl.innerHTML = '<span class="table-empty">No saved checkpoints yet. Train a PPO policy to create one.</span>';
+        } else {
+            listEl.innerHTML = models.map(model => {
+                const isLoaded = model.model_id === loadedId;
+                const evalComp = model.eval_summary?.overall?.avg_completion_rate;
+                const evalText = evalComp !== undefined ? ` · eval ${evalComp}%` : '';
+                const devText = model.device ? ` · ${String(model.device).toUpperCase()}` : '';
+                return `<div class="rl-model-item ${isLoaded ? 'is-loaded' : ''}">
+                    <div class="rl-model-meta">
+                        <strong>${model.model_name || model.model_id}${isLoaded ? ' (Active)' : ''}</strong>
+                        <small>${model.scenario_name || 'mixed'} · ep ${model.episode ?? 0}${devText}${evalText}</small>
+                    </div>
+                    <div class="rl-model-actions">
+                        <button class="btn-action" type="button" data-rl-load="${model.model_id}">Load</button>
+                        <button class="btn-action" type="button" data-rl-use="${model.model_id}">Simulate</button>
+                        <button class="btn-action" type="button" data-rl-delete="${model.model_id}">Del</button>
+                    </div>
+                </div>`;
+            }).join('');
+
+            listEl.querySelectorAll('[data-rl-load]').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    const modelId = btn.dataset.rlLoad;
+                    btn.disabled = true;
+                    try {
+                        const res = await loadRlModel(modelId);
+                        await refreshRlModels();
+                        setRlModelFeedback(`Loaded checkpoint '${modelId}'.`, false);
+                        if (res.model?.eval_summary && Object.keys(res.model.eval_summary).length) {
+                            renderRlEvalTable(res.model.eval_summary);
+                        }
+                    } catch (error) {
+                        setRlModelFeedback(`Failed to load '${modelId}': ${error.message}`, true);
+                    } finally {
+                        btn.disabled = false;
+                    }
+                });
+            });
+            listEl.querySelectorAll('[data-rl-use]').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    const modelId = btn.dataset.rlUse;
+                    btn.disabled = true;
+                    try {
+                        await loadRlModel(modelId);
+                        await refreshRlModels();
+                        const stratSel = document.getElementById('strategy-select');
+                        if (stratSel) stratSel.value = 'rl';
+                        const modelSel = document.getElementById('rl-model-select');
+                        if (modelSel) modelSel.value = modelId;
+                        syncSidebarRlModelVisibility();
+                        showView('simulation');
+                        await handleLoadScenario();
+                    } catch (error) {
+                        setRlModelFeedback(`Failed to load '${modelId}' into simulation: ${error.message}`, true);
+                    } finally {
+                        btn.disabled = false;
+                    }
+                });
+            });
+            listEl.querySelectorAll('[data-rl-delete]').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    const modelId = btn.dataset.rlDelete;
+                    requestDeleteRlModel(modelId);
+                });
+            });
+        }
+    }
+}
+
+async function handleSaveRlModel() {
+    const input = document.getElementById('rl-save-name');
+    const targetName = input?.value?.trim() || '';
+    if (!targetName) {
+        setRlModelFeedback('Enter a model name before saving.', true);
+        input?.focus();
+        return;
+    }
+    const sourceId = selectedRlModelId();
+    const saveBtn = document.getElementById('rl-save-btn');
+    if (saveBtn) saveBtn.disabled = true;
+    try {
+        const res = await saveRlModel(targetName, sourceId);
+        await refreshRlModels();
+        const savedId = res.model?.model_id || targetName;
+        const modelSel = document.getElementById('rl-model-select');
+        if (modelSel) modelSel.value = savedId;
+        if (input) input.value = '';
+        setRlModelFeedback(`Saved checkpoint as '${savedId}'.`, false);
+    } catch (error) {
+        setRlModelFeedback(`Save failed: ${error.message}`, true);
+    } finally {
+        if (saveBtn) saveBtn.disabled = false;
+    }
+}
+
+async function handleStartRlTraining() {
+    const episodes = Number.parseInt(document.getElementById('rl-episodes')?.value || '160', 10);
+    const maxSteps = Number.parseInt(document.getElementById('rl-max-steps')?.value || '80', 10);
+    const lr = Number.parseFloat(document.getElementById('rl-lr')?.value || '0.0005');
+    const batchSize = Number.parseInt(document.getElementById('rl-batch-size')?.value || '128', 10);
+    const rolloutSteps = Number.parseInt(document.getElementById('rl-rollout-steps')?.value || '512', 10);
+    const ppoEpochs = Number.parseInt(document.getElementById('rl-ppo-epochs')?.value || '4', 10);
+    const entropyCoef = Number.parseFloat(document.getElementById('rl-entropy-coef')?.value || '0.025');
+    const seed = Number.parseInt(document.getElementById('rl-seed')?.value || '42', 10);
+
+    if (!Number.isFinite(episodes) || episodes < 5 || episodes > 5000) {
+        setRlProgress('Episodes must be between 5 and 5000.', false, true);
+        return;
+    }
+    if (!Number.isFinite(lr) || lr <= 0 || lr > 0.1) {
+        setRlProgress('Learning rate must be between 0 and 0.1.', false, true);
+        return;
+    }
+
+    const payload = {
+        model_name: document.getElementById('rl-model-name')?.value?.trim() || 'warehouse_ppo',
+        scenario_name: document.getElementById('rl-train-scenario')?.value || 'mixed',
+        total_episodes: episodes,
+        max_steps_per_episode: maxSteps,
+        learning_rate: lr,
+        minibatch_size: batchSize,
+        rollout_min_transitions: rolloutSteps,
+        ppo_epochs: ppoEpochs,
+        entropy_coef: entropyCoef,
+        device: document.getElementById('rl-device')?.value || 'auto',
+        seed,
+    };
+    setRlProgress(`Starting PPO training for '${payload.model_name}'...`, true);
+    try {
+        const status = await startRlTraining(payload);
+        renderRlTrainingStatus(status);
+        startRlPolling();
+    } catch (error) {
+        setRlProgress(`Training failed to start: ${error.message}`, false, true);
+    }
+}
+
+async function handleStopRlTraining() {
+    const stopBtn = document.getElementById('rl-stop-btn');
+    if (stopBtn) stopBtn.disabled = true;
+    setRlProgress('Stopping training safely and saving checkpoint...', true);
+    try {
+        const status = await stopRlTraining();
+        renderRlTrainingStatus(status);
+        await refreshRlModels();
+    } catch (error) {
+        setRlProgress(`Unable to stop training: ${error.message}`, false, true);
+    }
+}
+
+function startRlPolling() {
+    if (rlTrainingPollTimer !== null) return;
+    rlTrainingPollTimer = window.setInterval(async () => {
+        try {
+            const status = await pollRlTrainingStatus();
+            if (status.status !== 'running') {
+                stopRlPolling();
+                await refreshRlModels();
+                if (status.eval_summary) {
+                    renderRlEvalTable(status.eval_summary);
+                }
+            }
+        } catch (_err) {
+            stopRlPolling();
+        }
+    }, 800);
+}
+
+function stopRlPolling() {
+    if (rlTrainingPollTimer !== null) {
+        window.clearInterval(rlTrainingPollTimer);
+        rlTrainingPollTimer = null;
+    }
+}
+
+async function pollRlTrainingStatus() {
+    const status = await getRlTrainingStatus();
+    renderRlTrainingStatus(status);
+    if (status.status === 'running') {
+        startRlPolling();
+    }
+    return status;
+}
+
+function setRlProgress(message, running, error = false) {
+    const copy = document.getElementById('rl-progress-copy');
+    const bar = document.getElementById('rl-progress-bar');
+    if (copy) {
+        copy.textContent = message;
+        copy.classList.toggle('progress-error', error);
+    }
+    if (bar) {
+        bar.classList.toggle('is-running', running);
+    }
+}
+
+function renderRlTrainingStatus(status) {
+    const isRunning = status.status === 'running';
+    const badge = document.getElementById('rl-training-badge');
+    if (badge) badge.textContent = status.status ? status.status.toUpperCase() : 'IDLE';
+    updateDeviceBadge(status);
+
+    const trainBtn = document.getElementById('rl-train-btn');
+    const stopBtn = document.getElementById('rl-stop-btn');
+    if (trainBtn) trainBtn.disabled = isRunning;
+    if (stopBtn) stopBtn.disabled = !isRunning;
+
+    const bar = document.getElementById('rl-progress-bar');
+    if (bar && !isRunning) {
+        bar.classList.remove('is-running');
+        bar.style.width = `${status.progress_pct || 0}%`;
+    } else if (bar && isRunning) {
+        bar.style.width = `${Math.max(4, status.progress_pct || 0)}%`;
+    }
+
+    const devLabel = String(status.device || 'cpu').toUpperCase();
+    if (status.status === 'running') {
+        setRlProgress(`Training '${status.model_name}' on ${status.scenario_name} [${devLabel}]: episode ${status.current_episode}/${status.total_episodes} (${status.progress_pct}%)`, true);
+    } else if (status.status === 'completed') {
+        const bestNote = status.best_episode ? ` · best ep ${status.best_episode}` : '';
+        setRlProgress(`Training complete for '${status.model_name}' on ${devLabel} (${status.total_timesteps} timesteps, ${Number(status.elapsed_sec || 0).toFixed(1)}s${bestNote}).`, false);
+    } else if (status.status === 'stopped') {
+        setRlProgress(`Training stopped safely at episode ${status.current_episode}/${status.total_episodes}. Checkpoint saved.`, false);
+    } else if (status.status === 'failed') {
+        setRlProgress(`Training failed: ${status.error || 'Unknown error'}`, false, true);
+    }
+
+    const latest = status.latest_episode;
+    if (latest) {
+        const map = {
+            'rl-stat-episode': `${status.current_episode}/${status.total_episodes}`,
+            'rl-stat-completion': `${latest.completion_rate ?? 0}%`,
+            'rl-stat-reward': `${Number(latest.episode_reward ?? 0).toFixed(2)}`,
+            'rl-stat-steps': `${latest.episode_length ?? latest.steps ?? 0}`,
+            'rl-stat-collisions': `${latest.collisions ?? 0}`,
+            'rl-stat-deadlocks': `${latest.deadlocks ?? 0}`,
+            'rl-stat-ploss': `${Number(latest.policy_loss ?? 0).toFixed(3)}`,
+            'rl-stat-vloss': `${Number(latest.value_loss ?? 0).toFixed(3)}`,
+            'rl-stat-entropy': `${Number(latest.entropy ?? 0).toFixed(3)}`,
+            'rl-stat-elapsed': `${Number(status.elapsed_sec ?? latest.elapsed_sec ?? 0).toFixed(1)}s`,
+        };
+        Object.entries(map).forEach(([id, val]) => {
+            const el = document.getElementById(id);
+            if (el) el.textContent = val;
+        });
+    }
+
+    renderRlTrainingChart(status.history || []);
+    if (status.eval_summary) {
+        renderRlEvalTable(status.eval_summary);
+    }
+}
+
+function buildSvgPolyline(vals, minVal, maxVal, width, height, pad) {
+    const span = Math.max(maxVal - minVal, 1e-6);
+    return vals.map((v, i) => {
+        const x = pad + (vals.length === 1 ? (width - 2 * pad) / 2 : (i / (vals.length - 1)) * (width - 2 * pad));
+        const y = height - pad - ((v - minVal) / span) * (height - 2 * pad);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+    }).join(' ');
+}
+
+function renderRlTrainingChart(history) {
+    const container = document.getElementById('rl-training-chart');
+    const lossContainer = document.getElementById('rl-loss-chart');
+    if (!container) return;
+    if (!history.length) {
+        container.innerHTML = '<div class="chart-empty">Start training to visualize episode rewards and completion rate.</div>';
+        if (lossContainer) lossContainer.innerHTML = '';
+        return;
+    }
+
+    const width = 460;
+    const height = 150;
+    const pad = 18;
+    const rewards = history.map(h => Number(h.episode_reward ?? 0));
+    const comps = history.map(h => Number(h.completion_rate ?? 0));
+    const minR = Math.min(...rewards, -10);
+    const maxR = Math.max(...rewards, 10);
+
+    const rewardPts = buildSvgPolyline(rewards, minR, maxR, width, height, pad);
+    const compPts = buildSvgPolyline(comps, 0, 100, width, height, pad);
+    container.innerHTML = `
+        <svg viewBox="0 0 ${width} ${height}" aria-label="PPO Training Curve">
+            <line x1="${pad}" y1="${height - pad}" x2="${width - pad}" y2="${height - pad}" stroke="#303030" stroke-width="1"/>
+            <line x1="${pad}" y1="${pad}" x2="${pad}" y2="${height - pad}" stroke="#303030" stroke-width="1"/>
+            <polyline fill="none" stroke="#10b981" stroke-width="2" points="${compPts}" />
+            <polyline fill="none" stroke="#d4ad62" stroke-width="2" points="${rewardPts}" />
+        </svg>
+        <div style="display:flex;gap:1rem;font-size:0.68rem;color:#999999;margin-top:0.2rem;">
+            <span style="color:#d4ad62;">● Episode Reward (${minR.toFixed(1)} to ${maxR.toFixed(1)})</span>
+            <span style="color:#10b981;">● Completion Rate (0% to 100%)</span>
+        </div>
+    `;
+
+    if (lossContainer) {
+        const vLosses = history.map(h => Number(h.value_loss ?? 0));
+        const epLens = history.map(h => Number(h.episode_length ?? h.steps ?? 0));
+        const maxV = Math.max(...vLosses, 1);
+        const maxL = Math.max(...epLens, 10);
+        const vPts = buildSvgPolyline(vLosses, 0, maxV, width, height, pad);
+        const lPts = buildSvgPolyline(epLens, 0, maxL, width, height, pad);
+        lossContainer.innerHTML = `
+            <svg viewBox="0 0 ${width} ${height}" aria-label="PPO Value Loss and Episode Length">
+                <line x1="${pad}" y1="${height - pad}" x2="${width - pad}" y2="${height - pad}" stroke="#303030" stroke-width="1"/>
+                <line x1="${pad}" y1="${pad}" x2="${pad}" y2="${height - pad}" stroke="#303030" stroke-width="1"/>
+                <polyline fill="none" stroke="#60a5fa" stroke-width="2" points="${lPts}" />
+                <polyline fill="none" stroke="#f59e0b" stroke-width="2" points="${vPts}" />
+            </svg>
+            <div style="display:flex;gap:1rem;font-size:0.68rem;color:#999999;margin-top:0.2rem;">
+                <span style="color:#f59e0b;">● Value Loss (0 to ${maxV.toFixed(2)})</span>
+                <span style="color:#60a5fa;">● Episode Length (0 to ${maxL} steps)</span>
+            </div>
+        `;
+    }
+}
+
+async function handleEvaluateRl() {
+    const modelId = selectedRlModelId();
+    const evalBtn = document.getElementById('rl-eval-btn');
+    if (evalBtn) evalBtn.disabled = true;
+    setRlProgress('Evaluating RL policy across warehouse scenarios...', true);
+    try {
+        const res = await evaluateRlPolicy({ model_id: modelId, episodes_per_scenario: 1, max_steps: 100 });
+        renderRlEvalTable(res);
+        setRlProgress(`Evaluation complete for '${res.model_id}': avg completion ${res.overall?.avg_completion_rate ?? 0}%.`, false);
+    } catch (error) {
+        setRlProgress(`Evaluation failed: ${error.message}`, false, true);
+    } finally {
+        if (evalBtn) evalBtn.disabled = false;
+    }
+}
+
+function renderRlEvalTable(evalData) {
+    const tbody = document.querySelector('#rl-eval-table tbody');
+    const overallBadge = document.getElementById('rl-eval-overall-badge');
+    if (overallBadge && evalData?.overall) {
+        overallBadge.textContent = `Overall: ${evalData.overall.avg_completion_rate ?? 0}% · ${evalData.overall.avg_steps ?? 0} steps`;
+    }
+    if (!tbody) return;
+    const scenarios = evalData?.scenarios || {};
+    const entries = Object.entries(scenarios);
+    if (!entries.length) {
+        tbody.innerHTML = '<tr><td colspan="7" class="table-empty">No evaluation data available.</td></tr>';
+        return;
+    }
+    tbody.innerHTML = entries.map(([name, stats]) => `
+        <tr>
+            <th scope="row">${name}</th>
+            <td>${stats.avg_completion_rate}%</td>
+            <td>${stats.avg_steps}</td>
+            <td>${stats.avg_reward}</td>
+            <td>${stats.avg_collisions}</td>
+            <td>${stats.avg_deadlocks}</td>
+            <td>${stats.avg_recoveries ?? 0}</td>
+        </tr>
+    `).join('');
+}
+
+function parseBenchmarkSeeds() {
+    const raw = document.getElementById('rl-bench-seeds')?.value || '101, 202, 303';
+    const parsed = raw.split(',').map(s => Number.parseInt(s.trim(), 10)).filter(n => Number.isInteger(n) && n >= 0);
+    return parsed.length ? parsed : [101, 202, 303];
+}
+
+async function handleRunRlBenchmark() {
+    const modelId = selectedRlModelId();
+    const benchBtn = document.getElementById('rl-benchmark-btn');
+    const seeds = parseBenchmarkSeeds();
+    const maxSteps = Number.parseInt(document.getElementById('rl-bench-max-steps')?.value || '100', 10) || 100;
+    if (benchBtn) benchBtn.disabled = true;
+    setRlProgress(`Running standardized benchmark across all layouts and seeds [${seeds.join(', ')}]...`, true);
+    try {
+        const data = await runRlBenchmark({
+            unseen_seeds: seeds,
+            max_steps: Math.max(10, Math.min(500, maxSteps)),
+            rl_model_id: modelId,
+        });
+        renderRlBenchmarkResults(data);
+        setRlProgress(`Benchmark complete across ${data.layouts?.length ?? 0} layouts & unseen seeds.`, false);
+    } catch (error) {
+        setRlProgress(`Benchmark failed: ${error.message}`, false, true);
+    } finally {
+        if (benchBtn) benchBtn.disabled = false;
+    }
+}
+
+function renderRlBenchmarkResults(data) {
+    const summaryContainer = document.getElementById('rl-benchmark-summary');
+    const summaryMap = data?.summary_by_strategy || {};
+    const strategies = data?.strategies || Object.keys(summaryMap);
+    const rlStats = summaryMap.rl;
+
+    if (summaryContainer && rlStats) {
+        summaryContainer.innerHTML = `
+            <div class="metric-card"><div class="metric-value">${rlStats.avg_task_completion_rate}% ± ${rlStats.std_task_completion_rate ?? 0}</div><div class="metric-label">RL Completion</div></div>
+            <div class="metric-card"><div class="metric-value">${rlStats.avg_makespan} ± ${rlStats.std_makespan ?? 0}</div><div class="metric-label">RL Makespan</div></div>
+            <div class="metric-card"><div class="metric-value">${rlStats.avg_deadlocks_detected ?? 0} / ${rlStats.avg_deadlock_events ?? 0}</div><div class="metric-label">RL Deadlocks / Events</div></div>
+            <div class="metric-card"><div class="metric-value">${rlStats.avg_throughput}</div><div class="metric-label">RL Throughput</div></div>
+        `;
+    }
+
+    const tbody = document.querySelector('#rl-benchmark-table tbody');
+    if (!tbody) return;
+    if (!strategies.length) {
+        tbody.innerHTML = '<tr><td colspan="9" class="table-empty">No benchmark rows returned.</td></tr>';
+        return;
+    }
+
+    const bestComp = Math.max(...strategies.map(s => Number(summaryMap[s]?.avg_task_completion_rate ?? 0)));
+    tbody.innerHTML = strategies.map(strat => {
+        const s = summaryMap[strat];
+        if (!s) return '';
+        const isBest = Number(s.avg_task_completion_rate) === bestComp;
+        const pathLen = s.avg_total_path_length ?? s.avg_total_path_cost ?? 0;
+        const pathStd = s.std_total_path_length ?? s.std_total_path_cost ?? 0;
+        return `<tr>
+            <th scope="row">${strat.toUpperCase()}</th>
+            <td class="${isBest ? 'best-value' : ''}">${s.avg_task_completion_rate}% ± ${s.std_task_completion_rate ?? 0} (${s.solved_all_count}/${s.num_runs})</td>
+            <td>${s.avg_makespan} ± ${s.std_makespan ?? 0}</td>
+            <td>${pathLen} ± ${pathStd}</td>
+            <td>${s.avg_collision_count} ± ${s.std_collision_count ?? 0}</td>
+            <td>${s.avg_deadlocks_detected ?? 0} / ${s.avg_deadlock_events ?? 0}</td>
+            <td>${s.avg_successful_recoveries ?? 0} / ${s.avg_recovery_attempts ?? 0}</td>
+            <td>${s.avg_waiting_time} ± ${s.std_waiting_time ?? 0}</td>
+            <td>${s.avg_throughput}</td>
+        </tr>`;
+    }).join('');
+
+    const chartBox = document.getElementById('rl-benchmark-charts');
+    if (chartBox) {
+        const defs = [
+            { key: 'avg_task_completion_rate', label: 'Completion Rate (%)', direction: 'max' },
+            { key: 'avg_makespan', label: 'Avg Makespan (steps)', direction: 'min' },
+            { key: 'avg_waiting_time', label: 'Avg Waiting Time (steps/robot)', direction: 'min' },
+            { key: 'avg_throughput', label: 'Throughput (completed/step)', direction: 'max' },
+        ];
+        chartBox.innerHTML = defs.map(def => {
+            const vals = strategies.map(s => Number(summaryMap[s]?.[def.key] ?? 0));
+            const max = Math.max(...vals, 0.0001);
+            const bestVal = def.direction === 'max' ? Math.max(...vals) : Math.min(...vals);
+            const bars = strategies.map(strat => {
+                const s = summaryMap[strat];
+                if (!s) return '';
+                const val = Number(s[def.key] ?? 0);
+                const width = Math.max(2, (val / max) * 100);
+                const isBest = val === bestVal;
+                return `<div class="chart-row"><span class="strategy-label">${strat.toUpperCase()}</span><div class="chart-track"><div class="chart-bar strategy-${strat} ${isBest ? 'best-bar' : ''}" style="width:${width}%"></div></div><strong>${val}</strong></div>`;
+            }).join('');
+            return `<div class="mini-chart"><div class="mini-chart-title"><span>${def.label}</span><small>${def.direction.toUpperCase()}</small></div>${bars}</div>`;
+        }).join('');
+    }
 }

@@ -118,3 +118,215 @@ congested_warehouse:
     - id: "goal_D"
       position: {x: 4, y: 8}
       assigned_agent_id: "robot_D"
+head_on_bottleneck:
+  grid_width: 9
+  grid_height: 7
+  obstacles:
+    # 1-cell horizontal corridor at y=3 (x=2..6) with two passing bays at (4,2) and (4,4).
+    - {id: "hb_w01", position: {x: 2, y: 0}, is_dynamic: false}
+    - {id: "hb_w02", position: {x: 3, y: 0}, is_dynamic: false}
+    - {id: "hb_w03", position: {x: 4, y: 0}, is_dynamic: false}
+    - {id: "hb_w04", position: {x: 5, y: 0}, is_dynamic: false}
+    - {id: "hb_w05", position: {x: 6, y: 0}, is_dynamic: false}
+    - {id: "hb_w06", position: {x: 2, y: 1}, is_dynamic: false}
+    - {id: "hb_w07", position: {x: 3, y: 1}, is_dynamic: false}
+    - {id: "hb_w08", position: {x: 4, y: 1}, is_dynamic: false}
+    - {id: "hb_w09", position: {x: 5, y: 1}, is_dynamic: false}
+    - {id: "hb_w10", position: {x: 6, y: 1}, is_dynamic: false}
+    - {id: "hb_w11", position: {x: 2, y: 2}, is_dynamic: false}
+    - {id: "hb_w12", position: {x: 3, y: 2}, is_dynamic: false}
+    - {id: "hb_w13", position: {x: 5, y: 2}, is_dynamic: false}
+    - {id: "hb_w14", position: {x: 6, y: 2}, is_dynamic: false}
+    - {id: "hb_w15", position: {x: 2, y: 4}, is_dynamic: false}
+    - {id: "hb_w16", position: {x: 3, y: 4}, is_dynamic: false}
+    - {id: "hb_w17", position: {x: 5, y: 4}, is_dynamic: false}
+    - {id: "hb_w18", position: {x: 6, y: 4}, is_dynamic: false}
+    - {id: "hb_w19", position: {x: 2, y: 5}, is_dynamic: false}
+    - {id: "hb_w20", position: {x: 3, y: 5}, is_dynamic: false}
+    - {id: "hb_w21", position: {x: 4, y: 5}, is_dynamic: false}
+    - {id: "hb_w22", position: {x: 5, y: 5}, is_dynamic: false}
+    - {id: "hb_w23", position: {x: 6, y: 5}, is_dynamic: false}
+    - {id: "hb_w24", position: {x: 2, y: 6}, is_dynamic: false}
+    - {id: "hb_w25", position: {x: 3, y: 6}, is_dynamic: false}
+    - {id: "hb_w26", position: {x: 4, y: 6}, is_dynamic: false}
+    - {id: "hb_w27", position: {x: 5, y: 6}, is_dynamic: false}
+    - {id: "hb_w28", position: {x: 6, y: 6}, is_dynamic: false}
+  agents:
+    - id: "robot_1"
+      position: {x: 1, y: 3}
+      goal: {x: 8, y: 3}
+      priority: 2
+      speed: 1.0
+    - id: "robot_2"
+      position: {x: 0, y: 2}
+      goal: {x: 7, y: 4}
+      priority: 3
+      speed: 1.0
+    - id: "robot_3"
+      position: {x: 7, y: 3}
+      goal: {x: 0, y: 3}
+      priority: 1
+      speed: 1.0
+    - id: "robot_4"
+      position: {x: 8, y: 4}
+      goal: {x: 1, y: 2}
+      priority: 2
+      speed: 1.0
+  goals:
+    - id: "goal_1"
+      position: {x: 8, y: 3}
+      assigned_agent_id: "robot_1"
+    - id: "goal_2"
+      position: {x: 7, y: 4}
+      assigned_agent_id: "robot_2"
+    - id: "goal_3"
+      position: {x: 0, y: 3}
+      assigned_agent_id: "robot_3"
+    - id: "goal_4"
+      position: {x: 1, y: 2}
+      assigned_agent_id: "robot_4"
+four_way_intersection:
+  grid_width: 9
+  grid_height: 9
+  obstacles:
+    # 1-cell cross corridors meeting at (4,4) with corner passing bays at (3,3) and (5,5).
+    - {id: "fw_w01", position: {x: 0, y: 3}, is_dynamic: false}
+    - {id: "fw_w02", position: {x: 1, y: 3}, is_dynamic: false}
+    - {id: "fw_w03", position: {x: 2, y: 3}, is_dynamic: false}
+    - {id: "fw_w04", position: {x: 6, y: 3}, is_dynamic: false}
+    - {id: "fw_w05", position: {x: 7, y: 3}, is_dynamic: false}
+    - {id: "fw_w06", position: {x: 8, y: 3}, is_dynamic: false}
+    - {id: "fw_w07", position: {x: 0, y: 5}, is_dynamic: false}
+    - {id: "fw_w08", position: {x: 1, y: 5}, is_dynamic: false}
+    - {id: "fw_w09", position: {x: 2, y: 5}, is_dynamic: false}
+    - {id: "fw_w10", position: {x: 6, y: 5}, is_dynamic: false}
+    - {id: "fw_w11", position: {x: 7, y: 5}, is_dynamic: false}
+    - {id: "fw_w12", position: {x: 8, y: 5}, is_dynamic: false}
+    - {id: "fw_w13", position: {x: 3, y: 0}, is_dynamic: false}
+    - {id: "fw_w14", position: {x: 3, y: 1}, is_dynamic: false}
+    - {id: "fw_w15", position: {x: 3, y: 2}, is_dynamic: false}
+    - {id: "fw_w16", position: {x: 3, y: 5}, is_dynamic: false}
+    - {id: "fw_w17", position: {x: 3, y: 6}, is_dynamic: false}
+    - {id: "fw_w18", position: {x: 3, y: 7}, is_dynamic: false}
+    - {id: "fw_w19", position: {x: 3, y: 8}, is_dynamic: false}
+    - {id: "fw_w20", position: {x: 5, y: 0}, is_dynamic: false}
+    - {id: "fw_w21", position: {x: 5, y: 1}, is_dynamic: false}
+    - {id: "fw_w22", position: {x: 5, y: 2}, is_dynamic: false}
+    - {id: "fw_w23", position: {x: 5, y: 3}, is_dynamic: false}
+    - {id: "fw_w24", position: {x: 5, y: 6}, is_dynamic: false}
+    - {id: "fw_w25", position: {x: 5, y: 7}, is_dynamic: false}
+    - {id: "fw_w26", position: {x: 5, y: 8}, is_dynamic: false}
+  agents:
+    - id: "robot_1"
+      position: {x: 4, y: 1}
+      goal: {x: 4, y: 8}
+      priority: 1
+      speed: 1.0
+    - id: "robot_2"
+      position: {x: 4, y: 7}
+      goal: {x: 4, y: 0}
+      priority: 2
+      speed: 1.0
+    - id: "robot_3"
+      position: {x: 1, y: 4}
+      goal: {x: 8, y: 4}
+      priority: 3
+      speed: 1.0
+    - id: "robot_4"
+      position: {x: 7, y: 4}
+      goal: {x: 0, y: 4}
+      priority: 4
+      speed: 1.0
+  goals:
+    - id: "goal_1"
+      position: {x: 4, y: 8}
+      assigned_agent_id: "robot_1"
+    - id: "goal_2"
+      position: {x: 4, y: 0}
+      assigned_agent_id: "robot_2"
+    - id: "goal_3"
+      position: {x: 8, y: 4}
+      assigned_agent_id: "robot_3"
+    - id: "goal_4"
+      position: {x: 0, y: 4}
+      assigned_agent_id: "robot_4"
+double_bay_corridor:
+  grid_width: 11
+  grid_height: 7
+  obstacles:
+    # Long central aisle at y=3 with alternating bays at (3,2), (5,4), and (7,2).
+    - {id: "db_w01", position: {x: 2, y: 1}, is_dynamic: false}
+    - {id: "db_w02", position: {x: 3, y: 1}, is_dynamic: false}
+    - {id: "db_w03", position: {x: 4, y: 1}, is_dynamic: false}
+    - {id: "db_w04", position: {x: 5, y: 1}, is_dynamic: false}
+    - {id: "db_w05", position: {x: 6, y: 1}, is_dynamic: false}
+    - {id: "db_w06", position: {x: 7, y: 1}, is_dynamic: false}
+    - {id: "db_w07", position: {x: 8, y: 1}, is_dynamic: false}
+    - {id: "db_w08", position: {x: 2, y: 2}, is_dynamic: false}
+    - {id: "db_w09", position: {x: 4, y: 2}, is_dynamic: false}
+    - {id: "db_w10", position: {x: 5, y: 2}, is_dynamic: false}
+    - {id: "db_w11", position: {x: 6, y: 2}, is_dynamic: false}
+    - {id: "db_w12", position: {x: 8, y: 2}, is_dynamic: false}
+    - {id: "db_w13", position: {x: 2, y: 4}, is_dynamic: false}
+    - {id: "db_w14", position: {x: 3, y: 4}, is_dynamic: false}
+    - {id: "db_w15", position: {x: 4, y: 4}, is_dynamic: false}
+    - {id: "db_w16", position: {x: 6, y: 4}, is_dynamic: false}
+    - {id: "db_w17", position: {x: 7, y: 4}, is_dynamic: false}
+    - {id: "db_w18", position: {x: 8, y: 4}, is_dynamic: false}
+    - {id: "db_w19", position: {x: 2, y: 5}, is_dynamic: false}
+    - {id: "db_w20", position: {x: 3, y: 5}, is_dynamic: false}
+    - {id: "db_w21", position: {x: 4, y: 5}, is_dynamic: false}
+    - {id: "db_w22", position: {x: 5, y: 5}, is_dynamic: false}
+    - {id: "db_w23", position: {x: 6, y: 5}, is_dynamic: false}
+    - {id: "db_w24", position: {x: 7, y: 5}, is_dynamic: false}
+    - {id: "db_w25", position: {x: 8, y: 5}, is_dynamic: false}
+  agents:
+    - id: "robot_1"
+      position: {x: 0, y: 3}
+      goal: {x: 10, y: 2}
+      priority: 1
+      speed: 1.0
+    - id: "robot_2"
+      position: {x: 1, y: 2}
+      goal: {x: 10, y: 4}
+      priority: 2
+      speed: 1.0
+    - id: "robot_3"
+      position: {x: 1, y: 4}
+      goal: {x: 9, y: 3}
+      priority: 3
+      speed: 1.0
+    - id: "robot_4"
+      position: {x: 10, y: 3}
+      goal: {x: 0, y: 2}
+      priority: 1
+      speed: 1.0
+    - id: "robot_5"
+      position: {x: 9, y: 2}
+      goal: {x: 0, y: 4}
+      priority: 2
+      speed: 1.0
+    - id: "robot_6"
+      position: {x: 9, y: 4}
+      goal: {x: 1, y: 3}
+      priority: 3
+      speed: 1.0
+  goals:
+    - id: "goal_1"
+      position: {x: 10, y: 2}
+      assigned_agent_id: "robot_1"
+    - id: "goal_2"
+      position: {x: 10, y: 4}
+      assigned_agent_id: "robot_2"
+    - id: "goal_3"
+      position: {x: 9, y: 3}
+      assigned_agent_id: "robot_3"
+    - id: "goal_4"
+      position: {x: 0, y: 2}
+      assigned_agent_id: "robot_4"
+    - id: "goal_5"
+      position: {x: 0, y: 4}
+      assigned_agent_id: "robot_5"
+    - id: "goal_6"
+      position: {x: 1, y: 3}
+      assigned_agent_id: "robot_6"
