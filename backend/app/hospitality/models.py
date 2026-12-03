@@ -16,6 +16,7 @@ class HospitalityStrategy(str, Enum):
     PRIORITY = "priority"
     RESERVATION = "reservation"
     DEADLOCK = "deadlock"
+    RL = "rl"
 
 
 class GridPoint(BaseModel):
@@ -153,6 +154,7 @@ class HospitalityState(BaseModel):
     subtitle: str
     description: str
     strategy: str
+    rl_model_id: Optional[str] = None
     status: str
     current_step: int
     max_steps: int

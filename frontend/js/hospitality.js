@@ -2,6 +2,7 @@ import {
     checkConnection,
     getHospitalityReplay,
     injectHospitalityRequest,
+    listHospitalityRLModels,
     listHospitalityScenarios,
     loadHospitalityScenario,
     pauseHospitalitySimulation,
@@ -53,6 +54,7 @@ let replayTimer = null;
 let requestInFlight = false;
 let clearedEventWatermark = -1;
 let experimentHistory = [];
+let hospitalityRlModels = [];
 
 function selectedMapId() {
     return document.getElementById('map-select')?.value || 'bistro_narrow_aisle';
@@ -60,6 +62,35 @@ function selectedMapId() {
 
 function selectedStrategy() {
     return document.getElementById('strategy-select')?.value || 'full';
+}
+
+function selectedRlModelId() {
+    return document.getElementById('hospitality-rl-model-select')?.value || null;
+}
+
+function updateRlModelControl() {
+    const control = document.getElementById('hospitality-rl-model-control');
+    if (!control) return;
+    const isRl = selectedStrategy() === 'rl';
+    control.classList.toggle('hidden', !isRl);
+    const select = document.getElementById('hospitality-rl-model-select');
+    if (select) select.disabled = isRl && hospitalityRlModels.length === 0;
+}
+
+function populateRlModelDropdown(models) {
+    hospitalityRlModels = (models || []).filter(model => model.compatible !== false);
+    const select = document.getElementById('hospitality-rl-model-select');
+    if (!select) return;
+    select.replaceChildren();
+    if (hospitalityRlModels.length === 0) {
+        select.append(new Option('No compatible model available', ''));
+    } else {
+        hospitalityRlModels.forEach(model => {
+            const label = `${model.model_name || model.model_id} · ${model.model_id}`;
+            select.append(new Option(label, model.model_id));
+        });
+    }
+    updateRlModelControl();
 }
 
 function selectedSpeedMs() {
@@ -87,7 +118,7 @@ async function scheduleNextPlaybackStep() {
     }
     try {
         requestInFlight = true;
-        const state = await stepHospitalitySimulation(selectedStrategy());
+        const state = await stepHospitalitySimulation(selectedStrategy(), selectedRlModelId());
         currentState = state;
         renderState(state);
         if (['completed', 'max_steps_reached', 'deadlocked', 'paused'].includes(state.status)) {
@@ -665,6 +696,8 @@ async function initializeFromBackend() {
     try {
         const listData = await listHospitalityScenarios();
         populateMapDropdowns(listData.scenarios || []);
+        const modelData = await listHospitalityRLModels();
+        populateRlModelDropdown(modelData.models || []);
         if (!currentState) {
             await handleLoadMap();
         }
@@ -677,7 +710,7 @@ async function handleLoadMap() {
     stopPlayback();
     clearedEventWatermark = -1;
     try {
-        const state = await loadHospitalityScenario(selectedMapId(), selectedStrategy(), 120);
+        const state = await loadHospitalityScenario(selectedMapId(), selectedStrategy(), 120, 0, selectedRlModelId());
         currentState = state;
         populateRequestFormOptions(state);
         renderState(state);
@@ -690,8 +723,15 @@ async function handleLoadMap() {
 async function handleStrategyChange(event) {
     const strategy = event.target.value;
     if (!currentState) return;
+    updateRlModelControl();
+    if (strategy === 'rl' && !selectedRlModelId()) {
+        appendLocalEvent('No compatible Hospitality RL model is available.', 'deadlock');
+        event.target.value = currentState.strategy || 'full';
+        updateRlModelControl();
+        return;
+    }
     try {
-        const state = await setHospitalityStrategy(strategy);
+        const state = await setHospitalityStrategy(strategy, selectedRlModelId());
         currentState = state;
         renderState(state);
     } catch (error) {
@@ -699,11 +739,23 @@ async function handleStrategyChange(event) {
     }
 }
 
+async function handleRlModelChange() {
+    updateRlModelControl();
+    if (!currentState || selectedStrategy() !== 'rl' || !selectedRlModelId()) return;
+    try {
+        const state = await setHospitalityStrategy('rl', selectedRlModelId());
+        currentState = state;
+        renderState(state);
+    } catch (error) {
+        appendLocalEvent(`Failed to load RL model: ${error.message}`, 'deadlock');
+    }
+}
+
 async function handleStepSimulation() {
     stopPlayback();
     if (!currentState) return;
     try {
-        const state = await stepHospitalitySimulation(selectedStrategy());
+        const state = await stepHospitalitySimulation(selectedStrategy(), selectedRlModelId());
         currentState = state;
         renderState(state);
     } catch (error) {
@@ -921,6 +973,8 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('map-select')?.addEventListener('change', handleLoadMap);
     document.getElementById('load-map')?.addEventListener('click', handleLoadMap);
     document.getElementById('strategy-select')?.addEventListener('change', handleStrategyChange);
+    document.getElementById('hospitality-rl-model-select')?.addEventListener('change', handleRlModelChange);
+    updateRlModelControl();
 
     document.getElementById('run-simulation')?.addEventListener('click', () => {
         if (!currentState) return;

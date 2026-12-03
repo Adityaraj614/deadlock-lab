@@ -28,20 +28,24 @@ class LoadHospitalityScenarioRequest(BaseModel):
     strategy: str = "full"
     max_steps: int = Field(default=120, ge=1, le=2000)
     seed: int = Field(default=0, ge=0)
+    rl_model_id: Optional[str] = None
 
 
 class StepHospitalityRequest(BaseModel):
     strategy: Optional[str] = None
+    rl_model_id: Optional[str] = None
 
 
 class RunHospitalityRequest(BaseModel):
     steps: Optional[int] = None
     max_steps: Optional[int] = None
     strategy: Optional[str] = None
+    rl_model_id: Optional[str] = None
 
 
 class SetStrategyRequest(BaseModel):
     strategy: str
+    rl_model_id: Optional[str] = None
 
 
 class InjectCustomerRequest(BaseModel):
@@ -94,9 +98,12 @@ def load_hospitality_scenario_endpoint(
             strategy=strategy,
             max_steps=payload.max_steps,
             seed=payload.seed,
+            rl_model_id=payload.rl_model_id,
         )
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=f"Hospitality scenario '{map_id}' not found") from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return _HOSPITALITY_SESSION.serialize_state()
@@ -106,7 +113,12 @@ def load_hospitality_scenario_endpoint(
 def set_hospitality_strategy_endpoint(payload: SetStrategyRequest) -> dict[str, Any]:
     session = _require_loaded_session()
     strategy = _parse_strategy(payload.strategy)
-    session.set_strategy(strategy)
+    try:
+        session.set_strategy(strategy, rl_model_id=payload.rl_model_id)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     return session.serialize_state()
 
 
@@ -115,9 +127,20 @@ def step_hospitality_simulation(
     payload: Optional[StepHospitalityRequest] = Body(default=None),
 ) -> dict[str, Any]:
     session = _require_loaded_session()
-    if payload and payload.strategy is not None:
-        session.set_strategy(_parse_strategy(payload.strategy))
-    session.step()
+    if payload and (payload.strategy is not None or payload.rl_model_id is not None):
+        target_strat = _parse_strategy(payload.strategy) if payload.strategy is not None else session.strategy
+        try:
+            session.set_strategy(target_strat, rl_model_id=payload.rl_model_id)
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+    try:
+        session.step()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     return session.serialize_state()
 
 
@@ -126,8 +149,14 @@ def run_hospitality_simulation(
     payload: Optional[RunHospitalityRequest] = Body(default=None),
 ) -> dict[str, Any]:
     session = _require_loaded_session()
-    if payload and payload.strategy is not None:
-        session.set_strategy(_parse_strategy(payload.strategy))
+    if payload and (payload.strategy is not None or payload.rl_model_id is not None):
+        target_strat = _parse_strategy(payload.strategy) if payload.strategy is not None else session.strategy
+        try:
+            session.set_strategy(target_strat, rl_model_id=payload.rl_model_id)
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
     steps = None
     if payload is not None:
         steps = payload.steps if payload.steps is not None else payload.max_steps
@@ -135,6 +164,8 @@ def run_hospitality_simulation(
         raise HTTPException(status_code=400, detail="steps must be a positive integer")
     try:
         session.run(steps=steps)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return session.serialize_state()

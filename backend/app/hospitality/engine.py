@@ -220,8 +220,8 @@ class HospitalityEngine:
         req.effective_priority = round(aged, 3)
         return req.effective_priority
 
-    def allocate_requests(self) -> None:
-        """Assign pending requests using priority aging and role-aware matching."""
+    def refresh_pending_priorities(self) -> list[CustomerRequest]:
+        """Recompute effective_priority for all currently released pending requests."""
         pending = [
             r
             for r in self.state.requests
@@ -229,7 +229,51 @@ class HospitalityEngine:
         ]
         for req in pending:
             self._compute_effective_priority(req)
+        return pending
 
+    def _apply_assignment(
+        self,
+        agent: ServiceAgent,
+        req: CustomerRequest,
+        station: ResourceStation,
+        target: ServiceTarget,
+    ) -> None:
+        """Bind a validated idle agent to a pending request."""
+        agent.assigned_request_id = req.id
+        agent.phase = "to_station"
+        agent.status = "moving"
+        req.status = "assigned"
+        req.assigned_agent_id = agent.id
+        req.started_step = self.state.current_step
+        specialist_tag = "" if is_role_specialist(agent, req, station) else " [fallback]"
+        self.log_event(
+            f"{agent.id} ({agent.role}) assigned {req.id} ({req.label}) "
+            f"→ {station.code} → {target.id}{specialist_tag}"
+        )
+
+    def assign_request(self, agent_id: str, request_id: str) -> bool:
+        """Controlled extension point to assign a single (agent, request) pair safely."""
+        agent = self._agent_by_id(agent_id)
+        req = self._request_by_id(request_id)
+        if agent is None or req is None:
+            return False
+        if agent.phase != "idle" or agent.assigned_request_id is not None:
+            return False
+        if req.status != "pending" or req.assigned_agent_id is not None:
+            return False
+        if req.created_step > self.state.current_step:
+            return False
+        station = self._station_by_id(req.station_id)
+        target = self._target_by_id(req.target_id)
+        if station is None or target is None:
+            return False
+        self._compute_effective_priority(req)
+        self._apply_assignment(agent, req, station, target)
+        return True
+
+    def allocate_requests(self) -> None:
+        """Assign pending requests using priority aging and role-aware matching."""
+        pending = self.refresh_pending_priorities()
         pending.sort(key=lambda r: (r.effective_priority or float(r.priority), r.created_step, r.id))
 
         for req in pending:
@@ -254,18 +298,7 @@ class HospitalityEngine:
                 )
             )
 
-            chosen = idle_agents[0]
-            chosen.assigned_request_id = req.id
-            chosen.phase = "to_station"
-            chosen.status = "moving"
-            req.status = "assigned"
-            req.assigned_agent_id = chosen.id
-            req.started_step = self.state.current_step
-            specialist_tag = "" if is_role_specialist(chosen, req, station) else " [fallback]"
-            self.log_event(
-                f"{chosen.id} ({chosen.role}) assigned {req.id} ({req.label}) "
-                f"→ {station.code} → {target.id}{specialist_tag}"
-            )
+            self._apply_assignment(idle_agents[0], req, station, target)
 
     def _station_dock_destination(
         self,
@@ -602,8 +635,11 @@ class HospitalityEngine:
         self.state.yield_action = None
         self.state.narration = ""
 
-        # 1. Allocate pending requests with aging + role awareness.
-        self.allocate_requests()
+        # 1. Allocate pending requests (RL dispatches via assign_request() prior to step).
+        if self.state.strategy == "rl":
+            self.refresh_pending_priorities()
+        else:
+            self.allocate_requests()
 
         # 2. Process station dwell timers & clear queue snapshots.
         for station in self.state.stations:
@@ -639,9 +675,9 @@ class HospitalityEngine:
 
         # 3. Space-time path planning & station slot acquisition.
         strategy = self.state.strategy
-        use_reservation = strategy in ("full", "reservation")
-        use_deadlock_recovery = strategy in ("full", "deadlock")
-        use_priority = strategy in ("full", "priority")
+        use_reservation = strategy in ("full", "reservation", "rl")
+        use_deadlock_recovery = strategy in ("full", "deadlock", "rl")
+        use_priority = strategy in ("full", "priority", "rl")
 
         reservation_table: ReservationTable | None = None
         if use_reservation:

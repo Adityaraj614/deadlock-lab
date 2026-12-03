@@ -340,32 +340,43 @@ export function getHospitalityScenario(mapId) {
     return apiFetch(`/api/hospitality/scenarios/${encodeURIComponent(mapId)}`);
 }
 
-export function loadHospitalityScenario(mapId, strategy = 'full', maxSteps = 120, seed = 0) {
+export function listHospitalityRLModels() {
+    return apiFetch('/api/hospitality/rl/models');
+}
+
+export function loadHospitalityScenario(mapId, strategy = 'full', maxSteps = 120, seed = 0, rlModelId = null) {
+    const payload = { strategy, max_steps: maxSteps, seed };
+    if (rlModelId) payload.rl_model_id = rlModelId;
     return apiFetch(`/api/hospitality/scenario/load/${encodeURIComponent(mapId)}`, {
         method: 'POST',
-        body: JSON.stringify({ strategy, max_steps: maxSteps, seed }),
+        body: JSON.stringify(payload),
     });
 }
 
-export function setHospitalityStrategy(strategy) {
+export function setHospitalityStrategy(strategy, rlModelId = null) {
+    const payload = { strategy };
+    if (rlModelId) payload.rl_model_id = rlModelId;
     return apiFetch('/api/hospitality/simulate/strategy', {
         method: 'POST',
-        body: JSON.stringify({ strategy }),
+        body: JSON.stringify(payload),
     });
 }
 
-export function stepHospitalitySimulation(strategy = null) {
-    const payload = strategy ? { strategy } : {};
+export function stepHospitalitySimulation(strategy = null, rlModelId = null) {
+    const payload = {};
+    if (strategy) payload.strategy = strategy;
+    if (rlModelId) payload.rl_model_id = rlModelId;
     return apiFetch('/api/hospitality/simulate/step', {
         method: 'POST',
         body: JSON.stringify(payload),
     });
 }
 
-export function runHospitalitySimulation(steps = null, strategy = null) {
+export function runHospitalitySimulation(steps = null, strategy = null, rlModelId = null) {
     const payload = {};
     if (steps !== null) payload.steps = steps;
     if (strategy) payload.strategy = strategy;
+    if (rlModelId) payload.rl_model_id = rlModelId;
     return apiFetch('/api/hospitality/simulate/run', {
         method: 'POST',
         body: JSON.stringify(payload),

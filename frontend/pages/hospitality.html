@@ -71,7 +71,14 @@
                             <option value="priority">Priority only</option>
                             <option value="reservation">Reservation only</option>
                             <option value="deadlock">Deadlock-aware</option>
+                            <option value="rl">Hospitality RL</option>
                         </select>
+                        <div id="hospitality-rl-model-control" class="hidden">
+                            <label for="hospitality-rl-model-select">RL model</label>
+                            <select class="scenario-select" id="hospitality-rl-model-select" aria-label="Hospitality RL model">
+                                <option value="">No compatible model available</option>
+                            </select>
+                        </div>
                     </div>
                     <div class="hospitality-map-summary" id="map-summary">
                         Select a Restaurant or Hotel map and click Load Map or Run to watch agents coordinate.

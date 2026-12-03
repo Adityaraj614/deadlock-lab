@@ -18,10 +18,12 @@ from app.hospitality.scenario_loader import build_hospitality_state
 class HospitalitySession:
     map_id: str | None = None
     strategy: HospitalityStrategy = HospitalityStrategy.FULL
+    rl_model_id: str | None = None
     max_steps: int = 120
     seed: int = 0
     engine: HospitalityEngine | None = None
     replay: list[dict[str, Any]] = field(default_factory=list)
+    _rl_runner: Any = field(default=None, repr=False)
 
     @property
     def loaded(self) -> bool:
@@ -45,12 +47,38 @@ class HospitalitySession:
     def serialize_state(self) -> dict[str, Any]:
         return self.state.model_dump(mode="json")
 
+    def _configure_strategy(
+        self,
+        strategy_enum: HospitalityStrategy,
+        rl_model_id: str | None = None,
+    ) -> None:
+        if strategy_enum == HospitalityStrategy.RL:
+            from app.hospitality.rl.service import get_hospitality_rl_service
+
+            resolved_id, runner = get_hospitality_rl_service().create_policy_runner(
+                model_id=rl_model_id or self.rl_model_id,
+                deterministic=True,
+                max_steps=self.max_steps,
+            )
+            self.rl_model_id = resolved_id
+            self._rl_runner = runner
+            if self.engine is not None:
+                self.engine.state.rl_model_id = resolved_id
+                self._rl_runner.reset(self.state, max_steps=self.max_steps)
+        else:
+            self._rl_runner = None
+            if rl_model_id is not None:
+                self.rl_model_id = rl_model_id
+            if self.engine is not None:
+                self.engine.state.rl_model_id = None
+
     def load(
         self,
         map_id: str,
         strategy: str | HospitalityStrategy = HospitalityStrategy.FULL,
         max_steps: int = 120,
         seed: int = 0,
+        rl_model_id: str | None = None,
     ) -> HospitalityState:
         if max_steps < 1:
             raise ValueError("max_steps must be at least 1")
@@ -70,11 +98,16 @@ class HospitalitySession:
         self.max_steps = max_steps
         self.seed = seed
         self.engine = HospitalityEngine(initial_state)
+        self._configure_strategy(strategy_enum, rl_model_id=rl_model_id)
         self.replay = []
         self._snapshot()
         return self.state
 
-    def set_strategy(self, strategy: str | HospitalityStrategy) -> HospitalityState:
+    def set_strategy(
+        self,
+        strategy: str | HospitalityStrategy,
+        rl_model_id: str | None = None,
+    ) -> HospitalityState:
         if self.engine is None:
             raise RuntimeError("Load a hospitality scenario first")
         strategy_enum = (
@@ -84,7 +117,9 @@ class HospitalitySession:
         )
         self.strategy = strategy_enum
         self.engine.set_strategy(strategy_enum)
-        self.engine.log_event(f"Switched coordination strategy to {strategy_enum.value.upper()}")
+        self._configure_strategy(strategy_enum, rl_model_id=rl_model_id)
+        model_note = f" ({self.rl_model_id})" if strategy_enum == HospitalityStrategy.RL and self.rl_model_id else ""
+        self.engine.log_event(f"Switched coordination strategy to {strategy_enum.value.upper()}{model_note}")
         return self.state
 
     def step(self) -> HospitalityState:
@@ -92,7 +127,14 @@ class HospitalitySession:
             raise RuntimeError("Load a hospitality scenario first")
         if self.state.status in ("completed", "max_steps_reached", "deadlocked", "paused"):
             return self.state
-        self.engine.step()
+        if self.strategy == HospitalityStrategy.RL:
+            if self._rl_runner is None:
+                self._configure_strategy(HospitalityStrategy.RL, rl_model_id=self.rl_model_id)
+            self._rl_runner.assign_step(self.engine)
+            self.engine.step()
+            self._rl_runner.record_sim_step(self.engine.state)
+        else:
+            self.engine.step()
         self._snapshot()
         return self.state
 
@@ -133,6 +175,7 @@ class HospitalitySession:
             strategy=self.strategy,
             max_steps=self.max_steps,
             seed=self.seed,
+            rl_model_id=self.rl_model_id,
         )
 
     def inject_request(
