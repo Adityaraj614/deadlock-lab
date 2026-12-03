@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Deadlock Lab - Algorithm &amp; Learning</title>
+    <link rel="stylesheet" href="../css/global.css">
+    <link rel="stylesheet" href="../css/workspace.css">
+    <link rel="stylesheet" href="../css/algorithm-lab.css">
+</head>
+<body>
+    <div class="app-container algorithm-app">
+        <header class="warehouse-header algorithm-header">
+            <div class="navbar-left"><a href="../index.html" class="logo"><span class="logo-word">Deadlock</span> <span class="logo-lab">Lab</span></a></div>
+            <div class="navbar-center"><h1 class="page-title">Algorithm &amp; Learning</h1></div>
+            <div class="navbar-right"><span class="api-status-indicator"><span class="status-dot disconnected" id="algorithm-api-status"></span><span class="status-text" id="algorithm-api-label">Checking API</span></span></div>
+        </header>
+        <main class="algorithm-shell">
+            <aside class="algorithm-sidebar" aria-label="Algorithm &amp; Learning sections">
+                <div class="algorithm-brand"><span class="eyebrow">HOSPITALITY LAB</span><h2>Algorithm &amp; Learning</h2><p>Train, inspect and evaluate Hospitality PPO policies.</p></div>
+                <nav class="algorithm-tabs" role="tablist" aria-label="Algorithm &amp; Learning sections">
+                    <button class="algorithm-tab is-active" role="tab" aria-selected="true" aria-controls="algorithm-overview" data-section="overview"><span>01</span>Overview</button>
+                    <button class="algorithm-tab" role="tab" aria-selected="false" aria-controls="algorithm-training" data-section="training"><span>02</span>Training</button>
+                    <button class="algorithm-tab" role="tab" aria-selected="false" aria-controls="algorithm-live" data-section="live"><span>03</span>Live Learning</button>
+                    <button class="algorithm-tab" role="tab" aria-selected="false" aria-controls="algorithm-analytics" data-section="analytics"><span>04</span>Analytics</button>
+                    <button class="algorithm-tab" role="tab" aria-selected="false" aria-controls="algorithm-models" data-section="models"><span>05</span>Models &amp; Evaluation</button>
+                </nav>
+                <div class="algorithm-sidebar-footer"><span class="status-dot disconnected" id="algorithm-sidebar-dot"></span><span id="algorithm-sidebar-status">Backend status: checking</span><a href="hospitality.html">← Back to Hospitality Lab</a></div>
+            </aside>
+            <section id="algorithm-content-mount" class="algorithm-content" aria-live="polite"></section>
+        </main>
+    </div>
+    <script type="module" src="../js/algorithm-lab.js"></script>
+</body>
+</html>

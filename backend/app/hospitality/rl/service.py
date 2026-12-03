@@ -14,11 +14,31 @@ import uuid
 
 import torch
 
-from app.hospitality.rl.actions import ACTION_DIM
-from app.hospitality.rl.observations import CRITIC_OBS_DIM, OBS_DIM
+from app.hospitality.rl.actions import ACTION_DIM, DEFER_ACTION_IDX
+from app.hospitality.rl.env import (
+    PREDEFINED_SCENARIOS,
+    PROTOCOL_B_TEST_SCENARIOS,
+    PROTOCOL_B_TRAIN_SCENARIOS,
+    PROTOCOL_B_VAL_SCENARIOS,
+)
+from app.hospitality.rl.live import validate_hospitality_scenario_name
+from app.hospitality.rl.observations import (
+    AGENT_FEAT_DIM,
+    CRITIC_EXTRA_DIM,
+    CRITIC_OBS_DIM,
+    GLOBAL_FEAT_DIM,
+    MAX_AGENTS,
+    MAX_REQUESTS,
+    MAX_STATIONS,
+    OBS_DIM,
+    PAIR_FEAT_DIM,
+    REQ_FEAT_DIM,
+    STATION_FEAT_DIM,
+)
 from app.hospitality.rl.policy import (
     DEFAULT_HOSPITALITY_CHECKPOINT_DIR,
     HOSPITALITY_DOMAIN,
+    HOSPITALITY_MODEL_VERSION,
     HOSPITALITY_SCHEMA_VERSION,
     HospitalityPolicyRunner,
     HospitalityPPOConfig,
@@ -26,11 +46,13 @@ from app.hospitality.rl.policy import (
     sanitize_hospitality_model_name,
     save_hospitality_checkpoint,
 )
+from app.hospitality.rl.rewards import RewardWeights
 from app.hospitality.rl.trainer import (
     HospitalityPPOTrainer,
     evaluate_hospitality_policy,
     resolve_training_scenarios,
 )
+from app.hospitality.scenario_loader import list_hospitality_summaries
 from app.rl.ppo import ActorCritic, resolve_device
 
 DEFAULT_HOSPITALITY_RESULTS_PATH = (
@@ -224,7 +246,14 @@ class HospitalityRLService:
             self._loaded_metadata = {}
 
     def save_model_as(self, new_name: str, source_model_id: Optional[str] = None) -> dict[str, Any]:
-        safe_target = sanitize_hospitality_model_name(new_name)
+        cleaned_name = str(new_name or "").strip()
+        if not cleaned_name or not any(ch.isalnum() for ch in cleaned_name):
+            raise ValueError("Model name must contain at least one alphanumeric character")
+        safe_target = sanitize_hospitality_model_name(cleaned_name)
+        if safe_target == "hospitality_ppo" and (self.checkpoint_dir / "hospitality_ppo.pt").exists():
+            raise ValueError(
+                "Cannot overwrite protected baseline checkpoint 'hospitality_ppo'; choose a new checkpoint name"
+            )
         src_path = self.resolve_model_path(source_model_id)
         try:
             model, payload = load_hospitality_checkpoint(src_path)
@@ -293,6 +322,11 @@ class HospitalityRLService:
         meta_path = self.checkpoint_dir / f"{safe_id}.json"
         if not ckpt_path.exists():
             raise FileNotFoundError(f"Hospitality RL model '{model_id}' not found")
+        if (
+            safe_id == "hospitality_ppo"
+            and self.checkpoint_dir.resolve() == DEFAULT_HOSPITALITY_CHECKPOINT_DIR.resolve()
+        ):
+            raise ValueError("Cannot delete protected baseline checkpoint 'hospitality_ppo'")
         ckpt_path.unlink(missing_ok=True)
         meta_path.unlink(missing_ok=True)
         with self._lock:
@@ -316,38 +350,109 @@ class HospitalityRLService:
             return snapshot
 
     def _build_config(self, params: dict[str, Any]) -> HospitalityPPOConfig:
+        raw_name = str(params.get("model_name") or "hospitality_ppo_custom").strip()
+        if not raw_name or not any(ch.isalnum() for ch in raw_name):
+            raise ValueError("model_name must contain at least one alphanumeric character")
+        scenario_name = validate_hospitality_scenario_name(
+            str(params.get("scenario_name") or "protocol_b_train")
+        )
+        lr_schedule = str(params.get("lr_schedule", "linear")).strip().lower()
+        if lr_schedule not in ("linear", "constant"):
+            raise ValueError("lr_schedule must be 'linear' or 'constant'")
+        device = str(params.get("device", "auto")).strip().lower()
+        if device not in ("auto", "cpu", "cuda"):
+            raise ValueError("device must be 'auto', 'cpu', or 'cuda'")
+
+        total_episodes = int(params.get("total_episodes", 300))
+        max_steps = int(params.get("max_steps_per_episode", 120))
+        rollout_min = int(params.get("rollout_min_transitions", 256))
+        lr = float(params.get("learning_rate", 3e-4))
+        gamma = float(params.get("gamma", 0.99))
+        gae_lambda = float(params.get("gae_lambda", 0.95))
+        clip_eps = float(params.get("clip_eps", 0.2))
+        ppo_epochs = int(params.get("ppo_epochs", 4))
+        minibatch_size = int(params.get("minibatch_size", 64))
+        entropy_coef = float(params.get("entropy_coef", 0.02))
+        value_coef = float(params.get("value_coef", 0.5))
+        hidden_dim = int(params.get("hidden_dim", 256))
+        save_interval = int(params.get("save_interval", 50))
+        eval_interval = int(params.get("eval_interval", 25))
+        seed = int(params.get("seed", 42))
+
+        if not (5 <= total_episodes <= 5000):
+            raise ValueError("total_episodes must be between 5 and 5000")
+        if not (10 <= max_steps <= 500):
+            raise ValueError("max_steps_per_episode must be between 10 and 500")
+        if not (32 <= rollout_min <= 16384):
+            raise ValueError("rollout_min_transitions must be between 32 and 16384")
+        if not (0.0 < lr <= 0.1):
+            raise ValueError("learning_rate must be in (0.0, 0.1]")
+        if not (0.0 < gamma <= 1.0):
+            raise ValueError("gamma must be in (0.0, 1.0]")
+        if not (0.0 <= gae_lambda <= 1.0):
+            raise ValueError("gae_lambda must be in [0.0, 1.0]")
+        if not (0.0 < clip_eps < 1.0):
+            raise ValueError("clip_eps must be in (0.0, 1.0)")
+        if not (1 <= ppo_epochs <= 20):
+            raise ValueError("ppo_epochs must be between 1 and 20")
+        if not (16 <= minibatch_size <= 2048):
+            raise ValueError("minibatch_size must be between 16 and 2048")
+        if not (0.0 <= entropy_coef <= 1.0):
+            raise ValueError("entropy_coef must be in [0.0, 1.0]")
+        if not (0.0 < value_coef <= 5.0):
+            raise ValueError("value_coef must be in (0.0, 5.0]")
+        if not (32 <= hidden_dim <= 512):
+            raise ValueError("hidden_dim must be between 32 and 512")
+        if seed < 0:
+            raise ValueError("seed must be non-negative")
+
         return HospitalityPPOConfig(
-            model_name=str(params.get("model_name") or "hospitality_ppo"),
-            scenario_name=str(params.get("scenario_name") or "protocol_b_train"),
-            total_episodes=int(params.get("total_episodes", 300)),
-            max_steps_per_episode=int(params.get("max_steps_per_episode", 120)),
-            rollout_min_transitions=int(params.get("rollout_min_transitions", 256)),
-            learning_rate=float(params.get("learning_rate", 3e-4)),
-            gamma=float(params.get("gamma", 0.99)),
-            gae_lambda=float(params.get("gae_lambda", 0.95)),
-            clip_eps=float(params.get("clip_eps", 0.2)),
-            ppo_epochs=int(params.get("ppo_epochs", 4)),
-            minibatch_size=int(params.get("minibatch_size", 64)),
-            entropy_coef=float(params.get("entropy_coef", 0.02)),
-            value_coef=float(params.get("value_coef", 0.5)),
-            hidden_dim=int(params.get("hidden_dim", 256)),
-            seed=int(params.get("seed", 42)),
-            save_interval=int(params.get("save_interval", 50)),
-            eval_interval=int(params.get("eval_interval", 25)),
+            model_name=raw_name,
+            scenario_name=scenario_name,
+            total_episodes=total_episodes,
+            max_steps_per_episode=max_steps,
+            rollout_min_transitions=rollout_min,
+            learning_rate=lr,
+            gamma=gamma,
+            gae_lambda=gae_lambda,
+            clip_eps=clip_eps,
+            ppo_epochs=ppo_epochs,
+            minibatch_size=minibatch_size,
+            entropy_coef=entropy_coef,
+            value_coef=value_coef,
+            hidden_dim=hidden_dim,
+            seed=seed,
+            save_interval=save_interval,
+            eval_interval=eval_interval,
             dynamic_requests=bool(params.get("dynamic_requests", True)),
             randomize_demand=bool(params.get("randomize_demand", True)),
-            device=str(params.get("device", "auto")),
-            lr_schedule=str(params.get("lr_schedule", "linear")),
+            device=device,
+            lr_schedule=lr_schedule,
             checkpoint_dir=str(self.checkpoint_dir),
         )
 
+    def _guard_production_overwrite(self, cfg: HospitalityPPOConfig, allow_overwrite: bool) -> None:
+        safe_id = sanitize_hospitality_model_name(cfg.model_name)
+        if (
+            safe_id == "hospitality_ppo"
+            and (self.checkpoint_dir / "hospitality_ppo.pt").exists()
+            and not allow_overwrite
+        ):
+            raise ValueError(
+                "Cannot overwrite existing production checkpoint 'hospitality_ppo' without allow_overwrite=True. "
+                "Choose a new training run / checkpoint name or save explicitly after training."
+            )
+
     def start_training(self, params: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+        raw_params = dict(params or {})
+        allow_overwrite = bool(raw_params.pop("allow_overwrite", False))
         with self._lock:
             if self._training_state["status"] == "running" or (
                 self._training_thread is not None and self._training_thread.is_alive()
             ):
                 raise RuntimeError("A Hospitality RL training job is already running")
-            cfg = self._build_config(params or {})
+            cfg = self._build_config(raw_params)
+            self._guard_production_overwrite(cfg, allow_overwrite)
             dev, dev_note = resolve_device(cfg.device)
             safe_id = sanitize_hospitality_model_name(cfg.model_name)
             self._stop_event.clear()
@@ -421,11 +526,14 @@ class HospitalityRLService:
         self._stop_event.set()
         thread = self._training_thread
         if thread is not None and thread.is_alive():
-            thread.join(timeout=5.0)
+            thread.join(timeout=10.0)
         return self.get_status()
 
     def train_sync(self, params: Optional[dict[str, Any]] = None) -> dict[str, Any]:
-        cfg = self._build_config(params or {})
+        raw_params = dict(params or {})
+        allow_overwrite = bool(raw_params.pop("allow_overwrite", False))
+        cfg = self._build_config(raw_params)
+        self._guard_production_overwrite(cfg, allow_overwrite)
         trainer = HospitalityPPOTrainer(cfg)
         result = trainer.train()
         self.load_model(result["model_id"])
@@ -493,6 +601,296 @@ class HospitalityRLService:
     def list_results(self) -> list[dict[str, Any]]:
         with self._lock:
             return list(reversed(self._read_results_file()))
+
+    def get_overview(self) -> dict[str, Any]:
+        """Return actual Hospitality PPO architecture, spaces, rewards, scenarios, and status."""
+        default_cfg = HospitalityPPOConfig(checkpoint_dir=str(self.checkpoint_dir)).to_dict()
+        weights = RewardWeights().to_dict()
+        reward_descriptions = {
+            "specialist_bonus": ("dispatch", "Bonus when assigned agent role matches station/request affinity."),
+            "generalist_penalty": ("dispatch", "Penalty when assigning a non-specialist fallback agent."),
+            "urgency_priority_weight": ("dispatch", "Weight favoring higher-priority (lower numeric priority) requests."),
+            "urgency_age_weight": ("dispatch", "Weight favoring older pending requests to prevent starvation."),
+            "efficiency_weight": ("dispatch", "Weight favoring shorter A* agent->station->target trip distance."),
+            "station_overload_penalty": ("dispatch", "Penalty per agent exceeding target station capacity."),
+            "invalid_action_penalty": ("dispatch", "Penalty if an unmasked invalid action is executed."),
+            "step_penalty": ("step", "Per-step time cost encouraging faster episode completion."),
+            "progress_weight": ("step", "Reward for reducing A* distance to active station or target."),
+            "pickup_bonus": ("step", "One-time milestone reward when a request is picked up at a station."),
+            "complete_base_bonus": ("step", "One-time reward when a customer request is delivered."),
+            "complete_priority_bonus": ("step", "Extra completion bonus scaled by request priority."),
+            "team_complete_bonus": ("step", "Team completion bonus when all requests in the episode finish."),
+            "team_speed_bonus": ("step", "Bonus per remaining step when all requests finish early."),
+            "wait_penalty": ("step", "Penalty scaled by fraction of active agents waiting."),
+            "queue_penalty": ("step", "Penalty scaled by agents queued at capacity-constrained stations."),
+            "congestion_penalty": ("step", "Penalty for active agents within Manhattan distance <= 2."),
+            "deadlock_incident_penalty": ("step", "Penalty per newly detected wait-for deadlock incident."),
+            "deadlock_step_penalty": ("step", "Per-step penalty while agents remain in a deadlock cycle."),
+            "recovery_bonus": ("step", "Bonus for each successful deadlock yield/passing-bay recovery."),
+            "starvation_penalty_per_req": ("step", "Penalty per aged pending request beyond threshold."),
+            "starvation_cap": ("step", "Maximum starvation penalty per simulation step."),
+            "starvation_age_threshold": ("config", "Pending age (steps) before starvation penalties apply."),
+            "excess_idle_move_penalty": ("step", "Penalty when idle agents drift away from home positions."),
+            "fairness_terminal_bonus": ("step", "Terminal bonus for balanced deliveries across agents."),
+            "reward_scale": ("config", "Global scalar multiplier applied to computed step rewards."),
+        }
+        reward_components = [
+            {
+                "key": key,
+                "weight": value,
+                "phase": reward_descriptions.get(key, ("step", ""))[0],
+                "meaning": reward_descriptions.get(key, ("step", ""))[1],
+            }
+            for key, value in weights.items()
+        ]
+        scenarios = [s.model_dump(mode="json") for s in list_hospitality_summaries()]
+        status = self.get_status()
+        models = self.list_models()
+        return {
+            "domain": HOSPITALITY_DOMAIN,
+            "model_version": HOSPITALITY_MODEL_VERSION,
+            "schema_version": HOSPITALITY_SCHEMA_VERSION,
+            "algorithm": {
+                "name": "Proximal Policy Optimization (PPO-Clip) with CTDE",
+                "implementation": "Custom PyTorch ActorCritic (2-layer Tanh MLP + Orthogonal Init + Masked Categorical)",
+                "actor_input_dim": OBS_DIM,
+                "critic_input_dim": CRITIC_OBS_DIM,
+                "action_dim": ACTION_DIM,
+                "default_hidden_dim": default_cfg["hidden_dim"],
+                "ctde_note": (
+                    "Decentralized actor observes released state only (no future arrival leakage); "
+                    "centralized critic receives 12 extra global/future-demand features during training."
+                ),
+                "default_hyperparameters": default_cfg,
+            },
+            "observation_space": {
+                "actor_dim": OBS_DIM,
+                "critic_dim": CRITIC_OBS_DIM,
+                "dtype": "float32",
+                "range": [0.0, 1.0],
+                "limits": {
+                    "max_agents": MAX_AGENTS,
+                    "max_requests": MAX_REQUESTS,
+                    "max_stations": MAX_STATIONS,
+                },
+                "blocks": [
+                    {
+                        "name": "Agent features",
+                        "shape": f"{MAX_AGENTS} x {AGENT_FEAT_DIM}",
+                        "dim": MAX_AGENTS * AGENT_FEAT_DIM,
+                        "description": "Coordinates, role group, phase, wait/deadlock flags, A* distance to destination, proximity.",
+                    },
+                    {
+                        "name": "Request slot features",
+                        "shape": f"{MAX_REQUESTS} x {REQ_FEAT_DIM}",
+                        "dim": MAX_REQUESTS * REQ_FEAT_DIM,
+                        "description": "Priority, effective priority, age, status, station/target coords, A* trip length, specialist availability.",
+                    },
+                    {
+                        "name": "Station features",
+                        "shape": f"{MAX_STATIONS} x {STATION_FEAT_DIM}",
+                        "dim": MAX_STATIONS * STATION_FEAT_DIM,
+                        "description": "Coordinates, capacity, active/queued/inbound load, dwell steps, pending demand, total served.",
+                    },
+                    {
+                        "name": "Pairwise dispatch features",
+                        "shape": f"{MAX_AGENTS} x {MAX_REQUESTS} x {PAIR_FEAT_DIM}",
+                        "dim": MAX_AGENTS * MAX_REQUESTS * PAIR_FEAT_DIM,
+                        "description": "Feasibility flag, role specialist match, A* agent->station and total trip distances.",
+                    },
+                    {
+                        "name": "Global context features",
+                        "shape": f"{GLOBAL_FEAT_DIM}",
+                        "dim": GLOBAL_FEAT_DIM,
+                        "description": "Step progress, idle/waiting/deadlock ratios, congestion, passing bays, pending/in-flight counts.",
+                    },
+                    {
+                        "name": "Critic-only global & future features",
+                        "shape": f"{CRITIC_EXTRA_DIM}",
+                        "dim": CRITIC_EXTRA_DIM,
+                        "description": "Future arrivals, remaining work, cumulative deadlocks/recoveries, facility type (training critic only).",
+                    },
+                ],
+            },
+            "action_space": {
+                "type": f"Discrete({ACTION_DIM})",
+                "dim": ACTION_DIM,
+                "dispatch_range": [0, DEFER_ACTION_IDX - 1],
+                "defer_index": DEFER_ACTION_IDX,
+                "encoding": "action_idx = agent_slot * MAX_REQUESTS + request_slot (0..71), or 72 = DEFER",
+                "masking": (
+                    "Boolean mask enables DEFER (72) at all times and only feasible (idle agent, pending released request) "
+                    "pairs without duplicate assignments."
+                ),
+            },
+            "coordination": {
+                "policy_responsibility": "Sequential (agent, request) dispatch and DEFER timing over Discrete(73).",
+                "engine_responsibility": (
+                    "HospitalityEngine handles space-time A* routing, ReservationTable conflict avoidance, "
+                    "station capacity & dwell timers, wait-for cycle deadlock detection, and passing-bay yield recovery."
+                ),
+            },
+            "reward_components": reward_components,
+            "scenarios": scenarios,
+            "curriculum_splits": {
+                "protocol_b_train": list(PROTOCOL_B_TRAIN_SCENARIOS),
+                "protocol_b_val": list(PROTOCOL_B_VAL_SCENARIOS),
+                "protocol_b_test": list(PROTOCOL_B_TEST_SCENARIOS),
+                "all_maps": list(PREDEFINED_SCENARIOS),
+            },
+            "checkpoints": models,
+            "training_status": status,
+            "loaded_model_id": status.get("loaded_model_id"),
+        }
+
+    def get_analytics(
+        self,
+        model_id: Optional[str] = None,
+        window: int = 10,
+    ) -> dict[str, Any]:
+        """Return persisted training history analytics without fabricating missing data."""
+        win = max(1, min(int(window), 100))
+        source = "none"
+        resolved_model_id: Optional[str] = None
+        scenario_name: Optional[str] = None
+        training_status = self.get_status()
+        raw_history: list[dict[str, Any]] = []
+        duration_sec: Optional[float] = None
+        best_episode: int = 0
+        total_episodes: int = 0
+        total_timesteps: int = 0
+
+        if model_id == "__active__":
+            raw_history = list(training_status.get("history") or [])
+            if raw_history or training_status.get("status") != "idle":
+                source = "active_training"
+                resolved_model_id = training_status.get("model_id")
+                scenario_name = training_status.get("scenario_name")
+                duration_sec = training_status.get("elapsed_sec")
+                best_episode = int(training_status.get("best_episode") or 0)
+                total_episodes = int(training_status.get("total_episodes") or len(raw_history))
+                total_timesteps = int(training_status.get("total_timesteps") or 0)
+        elif model_id is not None:
+            ckpt_path = self.resolve_model_path(model_id)
+            _, payload = load_hospitality_checkpoint(ckpt_path)
+            source = "checkpoint"
+            resolved_model_id = ckpt_path.stem
+            scenario_name = payload.get("config", {}).get("scenario_name")
+            raw_history = list(payload.get("history") or [])
+            best_episode = int(payload.get("best_episode") or 0)
+            total_episodes = int(payload.get("total_episodes") or len(raw_history))
+            total_timesteps = int(payload.get("total_timesteps") or 0)
+            if raw_history and raw_history[-1].get("elapsed_sec") is not None:
+                duration_sec = float(raw_history[-1]["elapsed_sec"])
+        else:
+            if training_status.get("history"):
+                source = "active_training"
+                resolved_model_id = training_status.get("model_id")
+                scenario_name = training_status.get("scenario_name")
+                raw_history = list(training_status["history"])
+                duration_sec = training_status.get("elapsed_sec")
+                best_episode = int(training_status.get("best_episode") or 0)
+                total_episodes = int(training_status.get("total_episodes") or len(raw_history))
+                total_timesteps = int(training_status.get("total_timesteps") or 0)
+            else:
+                candidate_id = training_status.get("loaded_model_id")
+                if candidate_id is None:
+                    compatible = [m for m in self.list_models() if m.get("compatible", True)]
+                    if compatible:
+                        candidate_id = str(compatible[0]["model_id"])
+                if candidate_id is not None:
+                    ckpt_path = self.resolve_model_path(candidate_id)
+                    _, payload = load_hospitality_checkpoint(ckpt_path)
+                    source = "checkpoint"
+                    resolved_model_id = ckpt_path.stem
+                    scenario_name = payload.get("config", {}).get("scenario_name")
+                    raw_history = list(payload.get("history") or [])
+                    best_episode = int(payload.get("best_episode") or 0)
+                    total_episodes = int(payload.get("total_episodes") or len(raw_history))
+                    total_timesteps = int(payload.get("total_timesteps") or 0)
+                    if raw_history and raw_history[-1].get("elapsed_sec") is not None:
+                        duration_sec = float(raw_history[-1]["elapsed_sec"])
+
+        enriched_history: list[dict[str, Any]] = []
+        rewards_window: list[float] = []
+        all_rewards: list[float] = []
+        all_completions: list[float] = []
+
+        for rec in raw_history:
+            item = dict(rec)
+            rew = rec.get("episode_reward")
+            if rew is not None:
+                rew_f = float(rew)
+                all_rewards.append(rew_f)
+                rewards_window.append(rew_f)
+                if len(rewards_window) > win:
+                    rewards_window.pop(0)
+                item["moving_average_reward"] = round(sum(rewards_window) / len(rewards_window), 3)
+            comp = rec.get("completion_rate")
+            if comp is not None:
+                all_completions.append(float(comp))
+            enriched_history.append(item)
+
+        summary: Optional[dict[str, Any]] = None
+        if enriched_history:
+            latest = enriched_history[-1]
+            full_successes = sum(1 for c in all_completions if c >= 100.0)
+            summary = {
+                "recorded_episodes": len(enriched_history),
+                "total_episodes": total_episodes or len(enriched_history),
+                "current_episode": int(latest.get("episode", len(enriched_history))),
+                "best_episode": best_episode,
+                "total_timesteps": total_timesteps or int(latest.get("total_timesteps", 0)),
+                "best_reward": round(max(all_rewards), 3) if all_rewards else None,
+                "average_reward": round(sum(all_rewards) / len(all_rewards), 3) if all_rewards else None,
+                "avg_completion_rate": round(sum(all_completions) / len(all_completions), 2)
+                if all_completions
+                else None,
+                "full_completion_rate": round((full_successes / len(all_completions)) * 100.0, 2)
+                if all_completions
+                else None,
+                "latest_completion_rate": latest.get("completion_rate"),
+                "training_duration_sec": round(float(duration_sec), 2)
+                if duration_sec is not None
+                else latest.get("elapsed_sec"),
+                "latest_episode": latest,
+            }
+
+        return {
+            "domain": HOSPITALITY_DOMAIN,
+            "source": source,
+            "model_id": resolved_model_id,
+            "scenario_name": scenario_name,
+            "moving_average_window": win,
+            "summary": summary,
+            "history": enriched_history,
+            "available_metrics": [
+                "episode_reward",
+                "moving_average_reward",
+                "policy_loss",
+                "value_loss",
+                "entropy",
+                "episode_length",
+                "completion_rate",
+                "elapsed_sec",
+            ]
+            if enriched_history
+            else [],
+            "unavailable_metrics": [
+                {
+                    "metric": "approx_kl / clip_fraction",
+                    "reason": "Not recorded by HospitalityPPOTrainer.",
+                },
+                {
+                    "metric": "pre_update_losses",
+                    "reason": "Policy loss, value loss, and entropy remain 0.0 on early episodes until rollout_min_transitions triggers a PPO update.",
+                },
+            ],
+            "metric_notes": {
+                "moving_average_reward": f"Computed as causal {win}-episode rolling mean of recorded episode_reward values.",
+                "completion_rate": "Recorded directly per episode (0-100%); full_completion_rate is % of episodes reaching 100% completion.",
+            },
+        }
 
 
 _DEFAULT_HOSPITALITY_RL_SERVICE = HospitalityRLService()

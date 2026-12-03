@@ -28,7 +28,31 @@ class HospitalityTrainRequest(BaseModel):
     device: str = Field(default="auto")
     lr_schedule: str = Field(default="linear")
     seed: int = Field(default=42, ge=0)
+    allow_overwrite: bool = False
     sync: bool = False
+
+
+class HospitalityLiveCreateRequest(BaseModel):
+    scenario_name: str = Field(default="bistro_narrow_aisle", min_length=1)
+    model_id: Optional[str] = None
+    max_steps: int = Field(default=120, ge=10, le=500)
+    seed: int = Field(default=0, ge=0)
+    deterministic: bool = True
+    dynamic_requests: bool = False
+
+
+class HospitalityLiveStepRequest(BaseModel):
+    allow_when_paused: bool = False
+    keep_paused: bool = False
+
+
+class HospitalityLiveResetRequest(BaseModel):
+    seed: Optional[int] = Field(default=None, ge=0)
+    scenario_name: Optional[str] = None
+    model_id: Optional[str] = None
+    max_steps: Optional[int] = Field(default=None, ge=10, le=500)
+    deterministic: Optional[bool] = None
+    dynamic_requests: Optional[bool] = None
 
 
 class HospitalityLoadModelRequest(BaseModel):

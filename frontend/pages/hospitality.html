@@ -43,6 +43,9 @@
                             <button class="nav-item" data-view="scenario-builder" title="Create and manage Hospitality scenarios">
                                 <span>Scenario Builder</span>
                             </button>
+                            <button class="nav-item" data-view="algorithm-learning" title="Train and evaluate Hospitality PPO policies">
+                                <span>Algorithm &amp; Learning</span>
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -123,18 +126,18 @@
                             <!-- Customer Requests Queue -->
                             <section class="ops-card">
                                 <div class="ops-card-header">
-                                    <span class="ops-card-title">Customer Requests</span>
+                                    <span class="ops-card-title">Customer Requests</span><button type="button" class="info-tip" aria-label="Customer Requests information" aria-expanded="false"><span class="info-tip-mark" aria-hidden="true">i</span><span class="info-tip-content" role="tooltip">Create and manage service tasks for hospitality agents. Each request defines a destination, service station and priority.</span></button>
                                     <span class="ops-count" id="requests-summary">0 / 0 done</span>
                                 </div>
                                 <div class="request-quick-form" style="grid-template-columns: 1fr 1fr;">
-                                    <select id="new-request-target" aria-label="Select target table or room"></select>
-                                    <select id="new-request-station" aria-label="Select resource station"></select>
-                                    <select id="new-request-priority" aria-label="Select request priority">
+                                    <div class="request-control"><span class="request-control-label">Target <button type="button" class="info-tip" aria-label="Target information" aria-expanded="false"><span class="info-tip-mark" aria-hidden="true">i</span><span class="info-tip-content" role="tooltip">The table or destination where the service must be delivered.</span></button></span><select id="new-request-target" aria-label="Select target table or room"></select></div>
+                                    <div class="request-control"><span class="request-control-label">Station <button type="button" class="info-tip" aria-label="Station information" aria-expanded="false"><span class="info-tip-mark" aria-hidden="true">i</span><span class="info-tip-content" role="tooltip">The shared service location where the agent collects or performs the requested task.</span></button></span><select id="new-request-station" aria-label="Select resource station"></select></div>
+                                    <div class="request-control"><span class="request-control-label">Priority <button type="button" class="info-tip" aria-label="Priority information" aria-expanded="false"><span class="info-tip-mark" aria-hidden="true">i</span><span class="info-tip-content" role="tooltip">Determines the importance of a request when coordination strategies select tasks.</span></button></span><select id="new-request-priority" aria-label="Select request priority">
                                         <option value="1">VIP (P1)</option>
                                         <option value="2" selected>Standard (P2)</option>
                                         <option value="3">Low (P3)</option>
-                                    </select>
-                                    <button class="btn-mini" id="add-request-btn" type="button">+ Add</button>
+                                    </select></div>
+                                    <span class="add-request-action"><button class="btn-mini" id="add-request-btn" type="button">+ Add</button><button type="button" class="info-tip info-tip-button" aria-label="Add information" aria-expanded="false"><span class="info-tip-mark" aria-hidden="true">i</span><span class="info-tip-content" role="tooltip">Creates a new service request using the selected settings.</span></button></span>
                                 </div>
                                 <div class="ops-list" id="requests-list"></div>
                             </section>
@@ -142,7 +145,7 @@
                             <!-- Shared Resource Stations -->
                             <section class="ops-card">
                                 <div class="ops-card-header">
-                                    <span class="ops-card-title">Shared Resources</span>
+                                    <span class="ops-card-title">Shared Resources</span><button type="button" class="info-tip" aria-label="Shared Resources information" aria-expanded="false"><span class="info-tip-mark" aria-hidden="true">i</span><span class="info-tip-content" role="tooltip">Shared resources are service stations that multiple agents may need to access. Limited capacity can cause agents to wait, creating coordination challenges.</span></button>
                                     <span class="ops-count" id="stations-summary">0 stations</span>
                                 </div>
                                 <div class="ops-list" id="stations-list"></div>
@@ -151,7 +154,7 @@
                             <!-- Service Agents -->
                             <section class="ops-card">
                                 <div class="ops-card-header">
-                                    <span class="ops-card-title">Service Agents</span>
+                                    <span class="ops-card-title">Service Agents</span><button type="button" class="info-tip" aria-label="Service Agents information" aria-expanded="false"><span class="info-tip-mark" aria-hidden="true">i</span><span class="info-tip-content" role="tooltip">Service agents are autonomous workers that execute customer requests by navigating the environment and accessing shared resources.</span></button>
                                     <span class="ops-count" id="agents-summary">0 active</span>
                                 </div>
                                 <div class="ops-list" id="agents-list"></div>
@@ -190,47 +193,47 @@
                     <div class="metrics-grid" id="metrics-panel">
                         <div class="metric-card">
                             <div class="metric-value" id="total-steps">0</div>
-                            <div class="metric-label">Steps</div>
+                            <div class="metric-label"><span>Steps</span><button type="button" class="info-tip" aria-label="Steps information" aria-expanded="false"><span class="info-tip-mark" aria-hidden="true">i</span><span class="info-tip-content" role="tooltip">Number of simulation steps executed.</span></button></div>
                         </div>
                         <div class="metric-card">
                             <div class="metric-value" id="requests-completed">0/0</div>
-                            <div class="metric-label">Requests<br>Completed</div>
+                            <div class="metric-label"><span>Requests<br>Completed</span><button type="button" class="info-tip" aria-label="Requests Completed information" aria-expanded="false"><span class="info-tip-mark" aria-hidden="true">i</span><span class="info-tip-content" role="tooltip">Number of successfully completed service requests.</span></button></div>
                         </div>
                         <div class="metric-card">
                             <div class="metric-value" id="completion-rate">0%</div>
-                            <div class="metric-label">Completion<br>Rate</div>
+                            <div class="metric-label"><span>Completion<br>Rate</span><button type="button" class="info-tip" aria-label="Completion Rate information" aria-expanded="false"><span class="info-tip-mark" aria-hidden="true">i</span><span class="info-tip-content" role="tooltip">Percentage of requests successfully completed.</span></button></div>
                         </div>
                         <div class="metric-card">
                             <div class="metric-value" id="avg-service-time">0.0</div>
-                            <div class="metric-label">Avg Service<br>Time</div>
+                            <div class="metric-label"><span>Avg Service<br>Time</span><button type="button" class="info-tip" aria-label="Average Service Time information" aria-expanded="false"><span class="info-tip-mark" aria-hidden="true">i</span><span class="info-tip-content" role="tooltip">Average time taken to complete a service request.</span></button></div>
                         </div>
                         <div class="metric-card">
                             <div class="metric-value" id="resource-waits">0</div>
-                            <div class="metric-label">Resource<br>Waits</div>
+                            <div class="metric-label"><span>Resource<br>Waits</span><button type="button" class="info-tip" aria-label="Resource Waits information" aria-expanded="false"><span class="info-tip-mark" aria-hidden="true">i</span><span class="info-tip-content" role="tooltip">Number of times agents had to wait for shared resources.</span></button></div>
                         </div>
                         <div class="metric-card">
                             <div class="metric-value" id="waiting-agents">0</div>
-                            <div class="metric-label">Waiting</div>
+                            <div class="metric-label"><span>Waiting</span><button type="button" class="info-tip" aria-label="Waiting information" aria-expanded="false"><span class="info-tip-mark" aria-hidden="true">i</span><span class="info-tip-content" role="tooltip">Current number of agents waiting.</span></button></div>
                         </div>
                         <div class="metric-card">
                             <div class="metric-value" id="deadlocks">0</div>
-                            <div class="metric-label">Deadlocks</div>
+                            <div class="metric-label"><span>Deadlocks</span><button type="button" class="info-tip" aria-label="Deadlocks information" aria-expanded="false"><span class="info-tip-mark" aria-hidden="true">i</span><span class="info-tip-content" role="tooltip">Number of detected deadlock events.</span></button></div>
                         </div>
                         <div class="metric-card">
                             <div class="metric-value" id="recoveries">0/0</div>
-                            <div class="metric-label">Recoveries</div>
+                            <div class="metric-label"><span>Recoveries</span><button type="button" class="info-tip" aria-label="Recoveries information" aria-expanded="false"><span class="info-tip-mark" aria-hidden="true">i</span><span class="info-tip-content" role="tooltip">Number of successful deadlock recovery operations.</span></button></div>
                         </div>
                         <div class="metric-card">
                             <div class="metric-value" id="collisions">0</div>
-                            <div class="metric-label">Collisions<br>Prevented</div>
+                            <div class="metric-label"><span>Collisions<br>Prevented</span><button type="button" class="info-tip" aria-label="Collisions Prevented information" aria-expanded="false"><span class="info-tip-mark" aria-hidden="true">i</span><span class="info-tip-content" role="tooltip">Number of potential collisions prevented by the coordination system.</span></button></div>
                         </div>
                         <div class="metric-card">
                             <div class="metric-value" id="path-length">0</div>
-                            <div class="metric-label">Path<br>Length</div>
+                            <div class="metric-label"><span>Path<br>Length</span><button type="button" class="info-tip" aria-label="Path Length information" aria-expanded="false"><span class="info-tip-mark" aria-hidden="true">i</span><span class="info-tip-content" role="tooltip">Total distance travelled by agents.</span></button></div>
                         </div>
                         <div class="metric-card">
                             <div class="metric-value" id="agent-utilization">0%</div>
-                            <div class="metric-label">Fleet<br>Utilization</div>
+                            <div class="metric-label"><span>Fleet<br>Utilization</span><button type="button" class="info-tip" aria-label="Fleet Utilization information" aria-expanded="false"><span class="info-tip-mark" aria-hidden="true">i</span><span class="info-tip-content" role="tooltip">Percentage of available agent capacity actively being used.</span></button></div>
                         </div>
                     </div>
 
@@ -267,28 +270,33 @@
                         </div>
                         <div class="experiment-strategies" aria-label="Compared strategies"><div class="experiment-field-label">Strategies to compare <small>Select one or more</small></div><div class="strategy-chips" id="experiment-strategy-controls"><label class="strategy-chip"><input type="checkbox" value="full" checked><span>FULL</span><small>Baseline</small></label><label class="strategy-chip"><input type="checkbox" value="priority" checked><span>PRIORITY</span><small>Priority</small></label><label class="strategy-chip"><input type="checkbox" value="reservation" checked><span>RESERVATION</span><small>Reservations</small></label><label class="strategy-chip"><input type="checkbox" value="deadlock" checked><span>DEADLOCK</span><small>Recovery</small></label><label class="strategy-chip"><input type="checkbox" value="rl" checked><span>RL</span><small>Policy</small></label></div></div>
                         <div class="experiment-config-footer"><span id="experiment-config-help">Results use the selected scenario set, strategies, workload, and seed configuration.</span><button class="btn btn-primary experiment-run" id="run-comparison">Run Experiment <span>→</span></button></div>
+                        <div class="hidden" id="experiment-history-list" aria-hidden="true"></div><div class="hidden" id="backend-experiment-history" aria-hidden="true"></div>
                     </section>
 
-                    <section class="experiment-monitor experiment-panel" id="experiment-progress" role="status" aria-live="polite"><div class="experiment-section-heading"><div><span class="experiments-eyebrow">02 · EXECUTION MONITOR</span><h3>Experiment progress</h3></div><span class="experiment-status-badge is-idle" id="experiment-status-badge">READY</span></div><div class="monitor-layout"><div class="monitor-progress-main"><div class="progress-copy" id="experiment-progress-copy">Ready to compare the selected strategies with the backend experiment runner.</div><div class="progress-track"><div class="progress-bar" id="experiment-progress-bar"></div></div><div class="monitor-progress-meta"><span id="experiment-progress-percent">0%</span><span id="experiment-progress-runs">0 / 0 runs</span></div></div><div class="monitor-stats"><div><span>Scenario</span><strong id="experiment-monitor-scenario">—</strong></div><div><span>Strategy</span><strong id="experiment-monitor-strategy">—</strong></div><div><span>Successful</span><strong id="experiment-monitor-successful">—</strong></div><div><span>Failed</span><strong id="experiment-monitor-failed">—</strong></div></div></div></section>
+                    <div class="experiment-inline-status hidden" id="experiment-progress" role="status" aria-live="polite"><span class="experiment-status-badge is-idle" id="experiment-status-badge">READY</span><span class="progress-copy" id="experiment-progress-copy">Ready to compare selected strategies.</span><span class="experiment-inline-progress"><span id="experiment-progress-percent">0%</span><span id="experiment-progress-runs">0 / 0 runs</span></span><div class="progress-track"><div class="progress-bar" id="experiment-progress-bar"></div></div><span class="experiment-inline-detail" id="experiment-inline-detail">Select a configuration and run an experiment.</span><span class="experiment-inline-context"><span><b>Scenario</b><strong id="experiment-monitor-scenario">—</strong></span><span><b>Strategies</b><strong id="experiment-monitor-strategy">—</strong></span><span><b>Successful</b><strong id="experiment-monitor-successful">—</strong></span><span><b>Failed</b><strong id="experiment-monitor-failed">—</strong></span></span></div>
 
-                    <section class="experiment-results-area" aria-labelledby="experiment-results-title"><div class="experiment-section-heading"><div><span class="experiments-eyebrow">03 · RESULTS</span><h3 id="experiment-results-title">Comparison results</h3></div><span class="experiment-result-context" id="experiment-result-context">Run an experiment to populate analytics</span></div><div class="experiment-summary" id="experiment-summary"><div class="analytics-empty"><strong>No results yet</strong><span>Run a comparison to see supported KPIs, tables, and charts.</span></div></div><div class="experiment-results-grid"><section class="experiment-panel experiment-table-panel"><div class="panel-heading"><span class="section-title">Metric comparison</span><span class="panel-hint">Mean · standard deviation</span></div><div class="table-scroll"><table class="experiment-table" id="experiment-table"><thead><tr><th>Metric</th><th>Strategy results</th></tr></thead><tbody><tr><td colspan="5" class="table-empty">No experiment results available.</td></tr></tbody></table></div></section><section class="experiment-panel experiment-chart-panel"><div class="panel-heading"><span class="section-title">Comparison charts</span><span class="panel-hint">Relative scale</span></div><div id="experiment-charts" class="experiment-charts"><div class="analytics-empty"><span>Charts appear after a completed run.</span></div></div></section></div></section>
+                    <section class="experiment-results-area" aria-labelledby="experiment-results-title"><div class="experiment-section-heading"><div><span class="experiments-eyebrow">02 · COMPARE</span><h3 id="experiment-results-title">Comparison results</h3></div><span class="experiment-result-context" id="experiment-result-context">Results appear after an experiment runs</span></div><div class="experiment-summary" id="experiment-summary"><div class="analytics-empty"><strong>No results yet</strong><span>Run a comparison to see supported metrics.</span></div></div><div class="experiment-results-grid"><section class="experiment-panel experiment-table-panel"><div class="panel-heading"><span class="section-title">Metric comparison</span><span class="panel-hint">Mean · standard deviation</span></div><div class="table-scroll"><table class="experiment-table" id="experiment-table"><thead><tr><th>Metric</th><th>Strategy results</th></tr></thead><tbody><tr><td colspan="5" class="table-empty">No experiment results available.</td></tr></tbody></table></div></section><section class="experiment-panel experiment-chart-panel"><div class="panel-heading"><span class="section-title">Comparison charts</span><span class="panel-hint">Relative scale</span></div><div id="experiment-charts" class="experiment-charts"><div class="analytics-empty"><span>Charts appear after a completed run.</span></div></div></section></div></section>
 
-                    <section class="experiment-history-layout"><section class="experiment-panel experiment-history"><div class="experiment-section-heading"><div><span class="experiments-eyebrow">04 · SESSION</span><h3>Recent comparisons</h3></div><span class="panel-hint">In-memory</span></div><div id="experiment-history-list" class="history-list"><span class="table-empty">No experiment runs yet.</span></div></section><section class="experiment-panel experiment-history"><div class="experiment-section-heading"><div><span class="experiments-eyebrow">05 · PERSISTED</span><h3>Experiment history</h3></div><span class="panel-hint">Select a run to inspect</span></div><div id="backend-experiment-history" class="history-list"><span class="table-empty">No saved backend experiments.</span></div></section></section>
+                    <section class="scenario-results-area" aria-labelledby="scenario-results-title"><div class="experiment-section-heading"><div><span class="experiments-eyebrow">03 · SCENARIOS</span><h3 id="scenario-results-title">Scenario results</h3></div><span class="experiment-result-context">One compact result card per scenario</span></div><div id="experiment-scenario-results"><div class="analytics-empty"><strong>No scenario results yet</strong><span>Scenario-level comparisons will appear after a run.</span></div></div></section>
+
                 </section>
 
                 <!-- Hospitality Scenario Builder -->
-                <section id="scenario-builder-view" class="scenario-builder-view hidden" aria-labelledby="scenario-builder-title">
+                <section id="scenario-builder-view" class="scenario-builder-view hidden" aria-label="Hospitality Scenario Builder">
                     <div class="hospitality-builder-toolbar">
-                        <div class="hospitality-builder-title"><span class="eyebrow">EDITOR</span><h2 id="scenario-builder-title">Hospitality Scenario Builder</h2><span class="scenario-name" id="builder-scenario-name">New scenario</span><span class="grid-dimensions" id="builder-scenario-status">Unsaved draft</span></div>
                         <div class="hospitality-builder-scenario-fields">
                             <div class="hospitality-toolbar-field"><label for="hospitality-builder-name">Scenario name</label><input id="hospitality-builder-name" class="rl-input" maxlength="64" placeholder="my_hospitality_map"></div>
                             <div class="hospitality-toolbar-field"><label for="hospitality-builder-facility">Facility</label><select id="hospitality-builder-facility" class="scenario-select"><option value="restaurant">Restaurant</option><option value="hotel">Hotel</option></select></div>
-                            <div class="hospitality-toolbar-field"><label for="hospitality-builder-saved">Saved</label><select id="hospitality-builder-saved" class="scenario-select"><option value="">No saved scenarios</option></select></div>
                         </div>
-                        <div class="builder-management-actions" aria-label="Scenario actions"><button class="btn-action" id="hospitality-builder-new" type="button">New</button><button class="btn btn-primary" id="hospitality-builder-save" type="button">Save</button><button class="btn-action" id="hospitality-builder-duplicate" type="button">Duplicate</button><button class="btn-action builder-delete-action" id="hospitality-builder-delete" type="button">Delete</button></div>
+                        <div class="builder-management-actions" aria-label="Scenario actions"><button class="btn btn-primary" id="hospitality-builder-save" type="button">Save</button><button class="btn-action builder-delete-action" id="hospitality-builder-delete" type="button">Delete</button></div>
                     </div>
                     <div class="hospitality-builder-container">
-                        <aside class="hospitality-builder-tools" aria-label="Hospitality Scenario Builder tools">
+                        <aside class="hospitality-builder-context-panel" aria-label="Scenario Builder contextual controls">
+                            <div class="builder-context-tabs" role="tablist" aria-label="Scenario Builder panel">
+                                <button type="button" class="builder-context-tab is-active" id="hospitality-builder-tools-tab" role="tab" aria-selected="true" aria-controls="hospitality-builder-tools">Tools</button>
+                                <button type="button" class="builder-context-tab" id="hospitality-builder-properties-tab" role="tab" aria-selected="false" aria-controls="hospitality-builder-properties">Properties</button>
+                            </div>
+                        <section id="hospitality-builder-tools" class="hospitality-builder-tools" role="tabpanel" aria-labelledby="hospitality-builder-tools-tab">
                             <div class="builder-panel-heading"><span class="section-title">Tools</span><span class="builder-panel-kicker">PLACE</span></div>
                             <div class="hospitality-tool-palette" role="toolbar" aria-label="Map editing tools">
                                 <button type="button" class="hospitality-tool-button is-active" data-hospitality-tool="obstacle"><span class="hospitality-tool-icon">▦</span><span>Wall / Obstacle</span></button>
@@ -302,25 +310,26 @@
                             <select id="hospitality-builder-tool" class="builder-tool-dropdown hospitality-builder-tool-source" aria-label="Active tool"><option value="select">Select</option><option value="obstacle" selected>Wall / obstacle</option><option value="passing_bay">Passing bay</option><option value="station">Service station</option><option value="target">Dining table / room</option><option value="agent">Service agent</option><option value="request">Request</option><option value="eraser">Eraser</option></select>
                             <p class="builder-help">Choose a tool, then click a cell. Objects cannot overlap or occupy walls.</p>
                             <div class="hospitality-tool-note"><span class="hospitality-tool-note-mark">i</span><span>Request details are configured in Properties.</span></div>
-                        </aside>
-                        <section class="builder-editor hospitality-builder-map" aria-label="Interactive Hospitality grid editor">
-                            <div class="builder-editor-header"><div><span class="section-title">Map editor</span><p>Click objects to select; drag selected objects to move.</p></div><div class="hospitality-map-header-meta"><span class="builder-tool-readout" id="hospitality-builder-tool-readout">Wall / obstacle</span><span class="hospitality-map-size" id="hospitality-builder-map-size">12 × 12</span></div></div>
-                            <div class="builder-map-controls" aria-label="Map editing controls"><button class="btn-mini" id="hospitality-builder-zoom-out" type="button" title="Zoom out">−</button><button class="btn-mini" id="hospitality-builder-zoom-reset" type="button" title="Reset zoom">100%</button><button class="btn-mini" id="hospitality-builder-zoom-in" type="button" title="Zoom in">+</button><button class="btn-mini" id="hospitality-builder-undo" type="button" title="Undo (Ctrl+Z)" disabled>Undo</button><button class="btn-mini" id="hospitality-builder-redo" type="button" title="Redo (Ctrl+Y)" disabled>Redo</button></div>
-                            <div class="builder-grid-shell"><div id="hospitality-builder-grid" class="builder-grid" role="grid" aria-label="Hospitality Scenario Builder grid"></div></div>
-                            <div class="builder-legend"><span class="legend-item"><span class="legend-obstacle"></span>Wall</span><span class="legend-item"><span class="legend-bay">◇</span>Passing bay</span><span class="legend-item"><span class="legend-station">K</span>Station</span><span class="legend-item"><span class="legend-robot"></span>Agent</span><span class="legend-item"><span class="legend-goal"></span>Target</span></div>
                         </section>
-                        <aside class="hospitality-builder-properties" aria-label="Hospitality Scenario Builder properties">
+                        <section id="hospitality-builder-properties" class="hospitality-builder-properties hidden" role="tabpanel" aria-labelledby="hospitality-builder-properties-tab">
                             <div class="builder-panel-heading"><span class="section-title">Properties</span><span class="builder-panel-kicker">CONFIGURE</span></div>
+                            <div class="hospitality-property-section builder-scenario-access"><div class="hospitality-property-title">Scenario access</div><label for="hospitality-builder-saved">Open saved scenario</label><select id="hospitality-builder-saved" class="scenario-select"><option value="">No saved scenarios</option></select><button class="btn-action builder-action" id="hospitality-builder-new" type="button">Create Scenario</button><p class="builder-help">Create a fresh draft or open an existing saved scenario without leaving the workspace.</p></div>
                             <div class="hospitality-property-section hospitality-selection-card" id="hospitality-builder-selection" aria-live="polite"></div>
                             <div class="hospitality-property-section"><div class="hospitality-property-title">Grid dimensions</div><div class="builder-dimension-fields"><label for="hospitality-builder-width">Width</label><input id="hospitality-builder-width" type="number" min="4" max="30" value="12"><label for="hospitality-builder-height">Height</label><input id="hospitality-builder-height" type="number" min="4" max="30" value="12"></div><button class="btn btn-primary builder-action" id="hospitality-builder-apply-grid" type="button">Apply grid</button></div>
                             <div class="hospitality-property-section"><div class="hospitality-property-title">Station configuration</div><label for="hospitality-builder-station-kind">Station kind</label><select id="hospitality-builder-station-kind" class="scenario-select"><option value="kitchen">Kitchen</option><option value="bar">Bar</option><option value="dish">Dish</option><option value="linen">Linen</option><option value="desk">Desk</option><option value="elevator">Elevator</option></select><div class="hospitality-inline-fields"><label for="hospitality-builder-capacity">Capacity<input id="hospitality-builder-capacity" type="number" min="1" max="6" value="1"></label><label for="hospitality-builder-dwell">Dwell steps<input id="hospitality-builder-dwell" type="number" min="1" max="100" value="1"></label></div></div>
                             <div class="hospitality-property-section"><div class="hospitality-property-title">Agent configuration</div><label for="hospitality-builder-role">Agent role</label><select id="hospitality-builder-role" class="scenario-select"><option>Server</option><option>Runner</option><option>Busser</option><option>Lead Server</option><option>Room Service</option><option>Housekeeping</option><option>Concierge</option><option>Porter</option></select></div>
                             <div class="hospitality-property-section"><div class="hospitality-property-title">Initial request</div><label for="hospitality-builder-request-target">Target</label><select id="hospitality-builder-request-target" class="scenario-select"></select><label for="hospitality-builder-request-station">Station</label><select id="hospitality-builder-request-station" class="scenario-select"></select><div class="hospitality-inline-fields"><label for="hospitality-builder-request-priority">Priority<select id="hospitality-builder-request-priority" class="scenario-select"><option value="1">VIP / P1</option><option value="2" selected>Standard / P2</option><option value="3">Low / P3</option></select></label><label for="hospitality-builder-request-created">Creation step<input id="hospitality-builder-request-created" type="number" min="0" max="2000" value="0"></label></div><button class="btn-action hospitality-add-request" id="hospitality-builder-add-request" type="button">Add request</button></div>
                             <div class="hospitality-validation-card"><div class="hospitality-property-title">Validation status</div><p class="builder-validation" id="hospitality-builder-validation" role="status" aria-live="polite"></p><p class="builder-feedback" id="hospitality-builder-feedback" role="status" aria-live="polite"></p></div>
+                        </section>
                         </aside>
+                        <section class="builder-editor hospitality-builder-map" aria-label="Interactive Hospitality grid editor">
+                            <div class="builder-editor-header"><div><span class="section-title">Map editor</span><p>Click objects to select; drag selected objects to move.</p></div><div class="hospitality-map-header-meta"><span class="builder-tool-readout" id="hospitality-builder-tool-readout">Wall / obstacle</span><span class="hospitality-map-size" id="hospitality-builder-map-size">12 × 12</span></div></div>
+                            <div class="builder-grid-shell"><div id="hospitality-builder-grid" class="builder-grid" role="grid" aria-label="Hospitality Scenario Builder grid"></div></div>
+                        </section>
                     </div>
                     <div class="builder-information hospitality-builder-overview"><div class="builder-info-section"><div class="builder-overview-heading"><span class="section-title">Scenario overview</span><span class="builder-panel-kicker">LIVE COUNTS</span></div><dl><div><dt>Grid dimensions</dt><dd id="hospitality-builder-dimensions">12 × 12</dd></div><div><dt>Walls</dt><dd id="hospitality-builder-obstacle-count">0</dd></div><div><dt>Passing bays</dt><dd id="hospitality-builder-passing-bay-count">0</dd></div><div><dt>Stations</dt><dd id="hospitality-builder-station-count">0</dd></div><div><dt>Agents</dt><dd id="hospitality-builder-agent-count">0</dd></div><div><dt>Requests</dt><dd id="hospitality-builder-request-count">0</dd></div></dl></div></div>
                 </section>
+
             </main>
         </main>
     </div>

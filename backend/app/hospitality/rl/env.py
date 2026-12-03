@@ -78,6 +78,7 @@ class HospitalityRLEnv(gym.Env):
         injection_schedule: Optional[list[ScheduledInjection]] = None,
         seed: Optional[int] = None,
         render_mode: Optional[str] = None,
+        auto_fast_forward: bool = True,
     ) -> None:
         super().__init__()
         self.scenario_name = scenario_name
@@ -89,6 +90,7 @@ class HospitalityRLEnv(gym.Env):
         self._custom_state = custom_state.model_copy(deep=True) if custom_state is not None else None
         self._injection_schedule_override = list(injection_schedule) if injection_schedule else None
         self.render_mode = render_mode
+        self.auto_fast_forward = bool(auto_fast_forward)
         self._seed_value = 0 if seed is None else int(seed)
         self._rng = np.random.default_rng(seed)
 
@@ -321,8 +323,10 @@ class HospitalityRLEnv(gym.Env):
         self._defer_count = 0
         self._invalid_count = 0
 
-        ff_reward, ff_steps = self._fast_forward_until_decision()
-        self._episode_reward += ff_reward
+        ff_reward, ff_steps = (0.0, 0)
+        if self.auto_fast_forward:
+            ff_reward, ff_steps = self._fast_forward_until_decision()
+            self._episode_reward += ff_reward
 
         self.engine.refresh_pending_priorities()
         obs = self.obs_builder.build_actor_observation(self.engine.state, micro_step=self._micro_step)
@@ -398,7 +402,7 @@ class HospitalityRLEnv(gym.Env):
             raise ValueError(f"Action index {act_idx} out of bounds [0, {DEFER_ACTION_IDX}]")
 
         # Fast-forward any subsequent steps where only DEFER is valid (0 feasible pairs).
-        if self._micro_step == 0:
+        if self.auto_fast_forward and self._micro_step == 0:
             ff_reward, ff_steps = self._fast_forward_until_decision()
             if ff_steps > 0:
                 total_reward += self.fast_forward_gamma * ff_reward

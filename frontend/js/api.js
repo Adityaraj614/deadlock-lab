@@ -344,6 +344,105 @@ export function listHospitalityRLModels() {
     return apiFetch('/api/hospitality/rl/models');
 }
 
+export function loadHospitalityRlModel(modelId) {
+    return apiFetch('/api/hospitality/rl/models/load', {
+        method: 'POST',
+        body: JSON.stringify({ model_id: modelId }),
+    });
+}
+
+export function saveHospitalityRlModel(modelName, sourceModelId = null) {
+    const payload = { model_name: modelName };
+    if (sourceModelId) payload.source_model_id = sourceModelId;
+    return apiFetch('/api/hospitality/rl/models/save', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+    });
+}
+
+export function deleteHospitalityRlModel(modelId) {
+    return apiFetch(`/api/hospitality/rl/models/${encodeURIComponent(modelId)}`, { method: 'DELETE' });
+}
+
+export function startHospitalityRlTraining(config) {
+    return apiFetch('/api/hospitality/rl/train', { method: 'POST', body: JSON.stringify(config) });
+}
+
+export function stopHospitalityRlTraining() {
+    return apiFetch('/api/hospitality/rl/train/stop', { method: 'POST' });
+}
+
+export function getHospitalityRlTrainingStatus() {
+    return apiFetch('/api/hospitality/rl/train/status');
+}
+
+export function evaluateHospitalityRlPolicy(params) {
+    return apiFetch('/api/hospitality/rl/evaluate', { method: 'POST', body: JSON.stringify(params) });
+}
+
+export function runHospitalityRlBenchmark(params) {
+    return apiFetch('/api/hospitality/rl/benchmark', { method: 'POST', body: JSON.stringify(params) });
+}
+
+export function getHospitalityRlOverview() {
+    return apiFetch('/api/hospitality/rl/overview');
+}
+
+export function getHospitalityRlAnalytics(modelId = null, windowSize = 10) {
+    const query = new URLSearchParams();
+    if (modelId) query.set('model_id', modelId);
+    if (windowSize) query.set('window', String(windowSize));
+    const qs = query.toString();
+    return apiFetch(`/api/hospitality/rl/analytics${qs ? `?${qs}` : ''}`);
+}
+
+export function listHospitalityRlResults() {
+    return apiFetch('/api/hospitality/rl/results');
+}
+
+export function createHospitalityLiveSession(params = {}) {
+    return apiFetch('/api/hospitality/rl/live/sessions', {
+        method: 'POST',
+        body: JSON.stringify(params),
+    });
+}
+
+export function getHospitalityLiveSession(sessionId) {
+    return apiFetch(`/api/hospitality/rl/live/sessions/${encodeURIComponent(sessionId)}`);
+}
+
+export function stepHospitalityLiveSession(sessionId, options = {}) {
+    return apiFetch(`/api/hospitality/rl/live/sessions/${encodeURIComponent(sessionId)}/step`, {
+        method: 'POST',
+        body: JSON.stringify(options),
+    });
+}
+
+export function pauseHospitalityLiveSession(sessionId) {
+    return apiFetch(`/api/hospitality/rl/live/sessions/${encodeURIComponent(sessionId)}/pause`, {
+        method: 'POST',
+    });
+}
+
+export function resumeHospitalityLiveSession(sessionId) {
+    return apiFetch(`/api/hospitality/rl/live/sessions/${encodeURIComponent(sessionId)}/resume`, {
+        method: 'POST',
+    });
+}
+
+export function resetHospitalityLiveSession(sessionId, options = {}) {
+    return apiFetch(`/api/hospitality/rl/live/sessions/${encodeURIComponent(sessionId)}/reset`, {
+        method: 'POST',
+        body: JSON.stringify(options),
+    });
+}
+
+export function deleteHospitalityLiveSession(sessionId) {
+    return apiFetch(`/api/hospitality/rl/live/sessions/${encodeURIComponent(sessionId)}`, {
+        method: 'DELETE',
+    });
+}
+
 export function loadHospitalityScenario(mapId, strategy = 'full', maxSteps = 120, seed = 0, rlModelId = null) {
     const payload = { strategy, max_steps: maxSteps, seed };
     if (rlModelId) payload.rl_model_id = rlModelId;

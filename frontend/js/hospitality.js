@@ -156,6 +156,11 @@ function startPlayback() {
 function showView(view) {
     const isExperiments = view === 'experiments';
     const isBuilder = view === 'scenario-builder';
+    const isAlgorithm = view === 'algorithm-learning';
+    if (isAlgorithm) {
+        window.location.href = 'algorithm-lab.html';
+        return;
+    }
     const hideSimulation = isExperiments || isBuilder;
 
     document.getElementById('simulation-view')?.classList.toggle('hidden', hideSimulation);
@@ -563,6 +568,81 @@ function renderCanvas(state) {
     });
 }
 
+function infoTipMarkup(label, text, className = '') {
+    return `<button type="button" class="info-tip ${className}" aria-label="${label} information" aria-expanded="false"><span class="info-tip-mark" aria-hidden="true">i</span><span class="info-tip-content" role="tooltip">${text}</span></button>`;
+}
+
+function closeHospitalityTooltips(except = null) {
+    document.querySelectorAll('.info-tip.is-open').forEach(button => {
+        if (button !== except) {
+            button.classList.remove('is-open');
+            button.setAttribute('aria-expanded', 'false');
+        }
+    });
+}
+
+function positionHospitalityTooltip(button) {
+    const content = button?.querySelector('.info-tip-content');
+    if (!content) return;
+    const rect = button.getBoundingClientRect();
+    const margin = 8;
+    const width = content.offsetWidth || 260;
+    const left = Math.max(margin, Math.min(window.innerWidth - width - margin, rect.left + (rect.width - width) / 2));
+    const above = rect.top - content.offsetHeight - margin >= margin;
+    content.style.left = `${left}px`;
+    content.style.top = `${above ? rect.top - content.offsetHeight - margin : rect.bottom + margin}px`;
+}
+
+function setHospitalityTooltip(button, open) {
+    if (!button) return;
+    if (!open) {
+        button.classList.remove('is-open');
+        button.setAttribute('aria-expanded', 'false');
+        return;
+    }
+    closeHospitalityTooltips(button);
+    button.classList.add('is-open');
+    button.setAttribute('aria-expanded', 'true');
+    requestAnimationFrame(() => positionHospitalityTooltip(button));
+}
+
+function initializeHospitalityTooltips() {
+    if (window.__hospitalityTooltipsInitialized) return;
+    window.__hospitalityTooltipsInitialized = true;
+
+    document.addEventListener('click', event => {
+        const button = event.target.closest?.('.info-tip');
+        if (button) {
+            event.preventDefault();
+            event.stopPropagation();
+            setHospitalityTooltip(button, true);
+        } else {
+            closeHospitalityTooltips();
+        }
+    });
+    document.addEventListener('pointerover', event => {
+        const button = event.target.closest?.('.info-tip');
+        if (button) setHospitalityTooltip(button, true);
+    });
+    document.addEventListener('pointerout', event => {
+        const button = event.target.closest?.('.info-tip');
+        if (button && !button.contains(event.relatedTarget)) setHospitalityTooltip(button, false);
+    });
+    document.addEventListener('focusin', event => {
+        const button = event.target.closest?.('.info-tip');
+        if (button) setHospitalityTooltip(button, true);
+    });
+    document.addEventListener('focusout', event => {
+        const button = event.target.closest?.('.info-tip');
+        if (button && !button.contains(event.relatedTarget)) setHospitalityTooltip(button, false);
+    });
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape') closeHospitalityTooltips();
+    });
+    window.addEventListener('resize', () => document.querySelectorAll('.info-tip.is-open').forEach(positionHospitalityTooltip));
+    window.addEventListener('scroll', () => document.querySelectorAll('.info-tip.is-open').forEach(positionHospitalityTooltip), true);
+}
+
 function renderOperationsPanels(state) {
     const requests = state.requests || [];
     const stations = state.stations || [];
@@ -579,13 +659,15 @@ function renderOperationsPanels(state) {
             .sort((a, b) => (a.status === 'completed') - (b.status === 'completed') || (a.effective_priority ?? a.priority) - (b.effective_priority ?? b.priority))
             .map(req => {
                 const station = stations.find(s => s.id === req.station_id);
+                const statusHelp = req.status === 'pending' ? infoTipMarkup('Pending', 'Request has not yet been completed.', 'info-tip-inline') : '';
+                const assignment = req.assigned_agent_id || `Unassigned ${infoTipMarkup('Unassigned', 'No agent has been assigned to this request.', 'info-tip-inline')}`;
                 return `<div class="ops-item">
                     <div class="ops-item-top">
                         <span class="ops-item-title">${req.id} · ${req.label}</span>
-                        <span class="ops-pill ${req.status}">${req.status.replace('_', ' ')}</span>
+                        <span><span class="ops-pill ${req.status}">${req.status.replace('_', ' ')}</span>${statusHelp}</span>
                     </div>
                     <div class="ops-item-meta">
-                        <span>${station ? station.code : req.station_id} → ${req.target_id} · ${req.assigned_agent_id || 'Unassigned'}</span>
+                        <span>${station ? station.code : req.station_id} → ${req.target_id} · ${assignment}</span>
                         <span class="ops-pill ${req.priority === 1 ? 'vip' : ''}">P${req.priority}</span>
                     </div>
                 </div>`;
@@ -602,16 +684,16 @@ function renderOperationsPanels(state) {
             .map(station => {
                 const activeIds = station.active_agent_ids || [];
                 const queueIds = station.queue_agent_ids || [];
-                const activeText = activeIds.length ? activeIds.join(', ') : 'Available';
+                const activeText = activeIds.length ? activeIds.join(', ') : `Available ${infoTipMarkup('Available', 'The station is currently available for use.', 'info-tip-inline')}`;
                 const queueText = queueIds.length ? ` · Queue: ${queueIds.join(', ')}` : '';
                 return `<div class="ops-item">
                     <div class="ops-item-top">
                         <span class="ops-item-title">[${station.code}] ${station.name}</span>
-                        <span class="ops-pill ${activeIds.length >= station.capacity ? 'waiting' : 'completed'}">${activeIds.length}/${station.capacity}</span>
+                        <span><span class="ops-pill ${activeIds.length >= station.capacity ? 'waiting' : 'completed'}">${activeIds.length}/${station.capacity}</span>${infoTipMarkup('Capacity', 'Current number of agents occupying the station / maximum allowed occupancy.', 'info-tip-inline')}</span>
                     </div>
                     <div class="ops-item-meta">
                         <span>Active: ${activeText}${queueText}</span>
-                        <span>Served: ${station.total_served ?? 0}</span>
+                        <span>Served: ${station.total_served ?? 0} ${infoTipMarkup('Served', 'Number of service operations completed at this station.', 'info-tip-inline')}</span>
                     </div>
                 </div>`;
             })
@@ -629,10 +711,16 @@ function renderOperationsPanels(state) {
                 const taskCopy = agent.assigned_request_id
                     ? `${agent.assigned_request_id} (${agent.phase.replace('_', ' ')})`
                     : 'Idle / Staging';
+                const stateLabel = agent.assigned_request_id ? 'Busy' : agent.phase === 'idle' ? 'Idle' : 'Staging';
+                const stateHelp = stateLabel === 'Busy'
+                    ? 'Agent is currently performing an assigned task.'
+                    : stateLabel === 'Staging'
+                        ? 'Agent is waiting or positioned before starting its next action.'
+                        : 'Agent is not currently executing a task.';
                 return `<div class="ops-item ${agent.status === 'deadlocked' ? 'is-deadlocked' : ''}">
                     <div class="ops-item-top">
                         <span class="ops-item-title">${agent.id} · ${agent.role}</span>
-                        <span class="ops-pill ${agent.status}">${agent.status}</span>
+                        <span><span class="ops-pill ${agent.status}">${agent.status}</span>${infoTipMarkup(stateLabel, stateHelp, 'info-tip-inline')}</span>
                     </div>
                     <div class="ops-item-meta">
                         <span>${taskCopy}</span>
@@ -768,6 +856,8 @@ function setExperimentMonitor(status, details = {}) {
     const bar = document.getElementById('experiment-progress-bar');
     const percent = Number(details.progress_pct ?? 0);
     const state = String(status || 'ready').toLowerCase();
+    const monitor = document.getElementById('experiment-progress');
+    if (monitor) monitor.classList.toggle('hidden', state === 'ready');
     if (badge) { badge.textContent = state.replaceAll('_', ' ').toUpperCase(); badge.className = `experiment-status-badge is-${state}`; }
     if (copy && details.message) copy.textContent = details.message;
     if (bar) { bar.style.width = `${Math.max(0, Math.min(100, percent))}%`; bar.classList.toggle('is-running', state === 'running'); }
@@ -777,10 +867,48 @@ function setExperimentMonitor(status, details = {}) {
     const strategyEl = document.getElementById('experiment-monitor-strategy'); if (strategyEl) strategyEl.textContent = selectedExperimentStrategies().map(item => item.toUpperCase()).join(' · ') || '—';
     const successfulEl = document.getElementById('experiment-monitor-successful'); if (successfulEl) successfulEl.textContent = details.successful_runs ?? (details.completed_runs != null && details.failed_runs != null ? Math.max(0, details.completed_runs - details.failed_runs) : '—');
     const failedEl = document.getElementById('experiment-monitor-failed'); if (failedEl) failedEl.textContent = details.failed_runs ?? '—';
+    const successfulRuns = details.successful_runs ?? (details.completed_runs != null && details.failed_runs != null ? Math.max(0, details.completed_runs - details.failed_runs) : '—');
+    const detail = document.getElementById('experiment-inline-detail'); if (detail) detail.textContent = `${successfulRuns} successful · ${details.failed_runs ?? 0} failed`;
 }
 
 function formatExperimentValue(value, digits = 2) { return value === null || value === undefined || Number.isNaN(Number(value)) ? '—' : Number(value).toLocaleString(undefined, { maximumFractionDigits: digits }); }
-function resultMetricDefinitions() { return [['completion_rate', 'Completion rate', 'max', '%'], ['makespan', 'Makespan', 'min', ''], ['avg_request_wait', 'Avg request wait', 'min', ''], ['throughput', 'Throughput', 'max', ''], ['deadlocks_detected', 'Deadlocks', 'min', ''], ['fairness', 'Fairness', 'max', '']]; }
+function resultMetricDefinitions() { return [['completion_rate', 'Completion rate', 'max', '%'], ['makespan', 'Makespan', 'min', ''], ['avg_request_wait', 'Avg request wait', 'min', ''], ['throughput', 'Throughput', 'max', ''], ['deadlocks_detected', 'Deadlocks', 'min', ''], ['fairness', 'Fairness', 'max', ''], ['total_path_length', 'Avg path length', 'min', ''], ['total_steps', 'Avg steps', 'min', '']]; }
+function bestStrategiesForMetric(aggregates, strategies, key, direction) {
+    const valid = strategies.filter(strategy => aggregates[strategy]?.failed_runs === 0 && aggregates[strategy]?.[`avg_${key}`] != null && Number.isFinite(Number(aggregates[strategy][`avg_${key}`])));
+    if (!valid.length) return [];
+    const values = valid.map(strategy => Number(aggregates[strategy][`avg_${key}`]));
+    const best = (direction === 'max' ? Math.max : Math.min)(...values);
+    return valid.filter(strategy => Math.abs(Number(aggregates[strategy][`avg_${key}`]) - best) < 1e-6);
+}
+
+function strategyHeader(strategy, aggregate = {}) {
+    const partial = (aggregate.failed_runs ?? 0) > 0;
+    return `<span class="strategy-table-name strategy-${strategy}">${strategy.toUpperCase()}</span><small class="result-status ${partial ? 'is-partial' : 'is-complete'}">${partial ? 'PARTIAL' : 'COMPLETE'} · ${aggregate.successful_runs ?? 0}/${aggregate.runs ?? 0}</small>`;
+}
+
+function aggregateScenarioResults(result) {
+    const rows = result.runs || [], scenarioNames = [...new Set(rows.map(row => row.scenario).filter(Boolean))];
+    return scenarioNames.map(scenario => ({ scenario, strategies: [...new Set(rows.filter(row => row.scenario === scenario).map(row => row.strategy))], rows: rows.filter(row => row.scenario === scenario) }));
+}
+
+function renderScenarioResults(result) {
+    const container = document.getElementById('experiment-scenario-results'); if (!container) return;
+    const groups = aggregateScenarioResults(result); if (!groups.length) { container.innerHTML = '<div class="analytics-empty"><strong>No scenario results returned</strong><span>The backend did not return scenario-level run data.</span></div>'; return; }
+    const metricDefs = resultMetricDefinitions();
+    container.innerHTML = groups.map(group => {
+        const aggregates = Object.fromEntries(group.strategies.map(strategy => { const scenarioRows = group.rows.filter(row => row.strategy === strategy), successful = scenarioRows.filter(row => row.run_status === 'completed'), aggregate = { runs: scenarioRows.length, successful_runs: successful.length, failed_runs: scenarioRows.length - successful.length }; metricDefs.forEach(([key]) => { const values = successful.map(row => row[key]).filter(value => value != null && Number.isFinite(Number(value))); aggregate[`avg_${key}`] = values.length ? values.reduce((sum, value) => sum + Number(value), 0) / values.length : null; aggregate[`std_${key}`] = values.length ? Math.sqrt(values.reduce((sum, value) => sum + (Number(value) - aggregate[`avg_${key}`]) ** 2, 0) / values.length) : null; }); return [strategy, aggregate]; }));
+        const bestNames = bestStrategiesForMetric(aggregates, group.strategies, 'completion_rate', 'max');
+        return `<article class="scenario-result-card"><header class="scenario-result-header"><div><span class="experiments-eyebrow">SCENARIO</span><h4>${group.scenario}</h4><p>${result.configuration?.workload || 'static'} workload · ${group.rows.length} runs</p></div><div class="scenario-result-summary"><strong>${bestNames.length ? `Best completion: ${bestNames.map(name => name.toUpperCase()).join(' / ')}` : 'No valid winner'}</strong><span>${group.rows.filter(row => row.run_status === 'completed').length} successful · ${group.rows.filter(row => row.run_status !== 'completed').length} failed</span></div></header><div class="table-scroll"><table class="experiment-table scenario-result-table"><thead><tr><th>Metric</th>${group.strategies.map(strategy => `<th>${strategyHeader(strategy, aggregates[strategy])}</th>`).join('')}</tr></thead><tbody>${metricDefs.map(([key, label, direction, suffix]) => { const winners = bestStrategiesForMetric(aggregates, group.strategies, key, direction); return `<tr><th>${label}<small>mean ± std</small></th>${group.strategies.map(strategy => { const aggregate = aggregates[strategy], average = aggregate[`avg_${key}`], standardDeviation = aggregate[`std_${key}`], best = winners.includes(strategy); return `<td class="${best ? 'best-value' : ''}">${average == null ? '—' : `${formatExperimentValue(average)}${suffix}`}<small>${average == null ? '' : ` ± ${formatExperimentValue(standardDeviation)}`}</small></td>`; }).join('')}</tr>`; }).join('')}</tbody></table></div></article>`;
+    }).join('');
+}
+
+function clearExperimentResults() {
+    const summary = document.getElementById('experiment-summary'); if (summary) summary.innerHTML = '<div class="analytics-empty"><strong>Experiment running</strong><span>Comparison results will appear when execution finishes.</span></div>';
+    const context = document.getElementById('experiment-result-context'); if (context) context.textContent = 'Waiting for the latest experiment';
+    const table = document.querySelector('#experiment-table tbody'); if (table) table.innerHTML = '<tr><td colspan="10" class="table-empty">Waiting for experiment results.</td></tr>';
+    const charts = document.getElementById('experiment-charts'); if (charts) charts.innerHTML = '<div class="analytics-empty"><span>Charts appear after execution.</span></div>';
+    const scenarios = document.getElementById('experiment-scenario-results'); if (scenarios) scenarios.innerHTML = '<div class="analytics-empty"><strong>Experiment running</strong><span>Scenario results will appear when execution finishes.</span></div>';
+}
 
 function renderBackendExperiment(result) {
     if (!result) return;
@@ -792,17 +920,18 @@ function renderBackendExperiment(result) {
     const aggregates = result.aggregates || {};
     const strategies = Object.keys(aggregates);
     if (table) {
-        table.querySelector('thead').innerHTML = `<tr><th>Strategy</th><th>Runs</th>${resultMetricDefinitions().map(([, label]) => `<th>${label}<small>mean ± std</small></th>`).join('')}</tr>`;
-        table.querySelector('tbody').innerHTML = strategies.map(strategy => { const aggregate = aggregates[strategy] || {}; const partial = aggregate.failed_runs > 0; return `<tr><th><span class="strategy-table-name strategy-${strategy}">${strategy.toUpperCase()}</span><small class="result-status ${partial ? 'is-partial' : 'is-complete'}">${partial ? 'PARTIAL' : 'COMPLETE'}</small></th><td>${aggregate.successful_runs ?? 0}/${aggregate.runs ?? 0}</td>${resultMetricDefinitions().map(([key, , direction, suffix]) => { const avg = aggregate[`avg_${key}`], std = aggregate[`std_${key}`], winner = (result.rankings?.[key] || []).includes(strategy) && !partial; return `<td class="${winner ? 'best-value' : ''}">${avg == null ? '—' : `${formatExperimentValue(avg)}${suffix}`}<small>${avg == null ? '' : ` ± ${formatExperimentValue(std)}`}</small></td>`; }).join('')}</tr>`; }).join('');
+        table.querySelector('thead').innerHTML = `<tr><th>Metric</th>${strategies.map(strategy => `<th>${strategyHeader(strategy, aggregates[strategy])}</th>`).join('')}</tr>`;
+        table.querySelector('tbody').innerHTML = resultMetricDefinitions().map(([key, label, direction, suffix]) => { const winners = bestStrategiesForMetric(aggregates, strategies, key, direction); return `<tr><th>${label}<small>mean ± std</small></th>${strategies.map(strategy => { const aggregate = aggregates[strategy] || {}, avg = aggregate[`avg_${key}`], std = aggregate[`std_${key}`], winner = winners.includes(strategy); return `<td class="${winner ? 'best-value' : ''}">${avg == null ? '—' : `${formatExperimentValue(avg)}${suffix}`}<small>${avg == null ? '' : ` ± ${formatExperimentValue(std)}`}</small></td>`; }).join('')}</tr>`; }).join('');
     }
     const summary = document.getElementById('experiment-summary');
     if (summary) {
-        const supported = resultMetricDefinitions().slice(0, 4); const cards = supported.map(([key, label, direction, suffix]) => { const candidates = strategies.filter(strategy => aggregates[strategy]?.[`avg_${key}`] != null && aggregates[strategy].failed_runs === 0); if (!candidates.length) return ''; const best = direction === 'max' ? Math.max(...candidates.map(strategy => aggregates[strategy][`avg_${key}`])) : Math.min(...candidates.map(strategy => aggregates[strategy][`avg_${key}`])); const winner = candidates.find(strategy => aggregates[strategy][`avg_${key}`] === best); return `<div class="experiment-kpi-card"><span>${label}</span><strong>${formatExperimentValue(best)}${suffix}</strong><small>BEST · ${winner.toUpperCase()}</small></div>`; }).filter(Boolean); cards.push(`<div class="experiment-kpi-card"><span>Successful runs</span><strong>${Math.max(0, (result.completed_runs ?? total) - failedRuns)}/${total}</strong><small>${failedRuns ? `${failedRuns} failed` : 'All runs successful'}</small></div>`); summary.innerHTML = cards.join('');
+        const supported = resultMetricDefinitions().slice(0, 4); const cards = supported.map(([key, label, direction, suffix]) => { const winners = bestStrategiesForMetric(aggregates, strategies, key, direction); if (!winners.length) return ''; const best = aggregates[winners[0]][`avg_${key}`]; return `<div class="experiment-kpi-card"><span>${label}</span><strong>${formatExperimentValue(best)}${suffix}</strong><small>BEST · ${winners.map(winner => winner.toUpperCase()).join(' / ')}</small></div>`; }).filter(Boolean); cards.push(`<div class="experiment-kpi-card"><span>Successful runs</span><strong>${Math.max(0, (result.completed_runs ?? total) - failedRuns)}/${total}</strong><small>${failedRuns ? `${failedRuns} failed` : 'All runs successful'}</small></div>`); summary.innerHTML = cards.join('');
     }
     const charts = document.getElementById('experiment-charts');
     if (charts) {
         const chartDefs = resultMetricDefinitions(); charts.innerHTML = chartDefs.map(([key, label, direction, suffix]) => { const values = strategies.map(strategy => aggregates[strategy][`avg_${key}`] == null ? NaN : Number(aggregates[strategy][`avg_${key}`])).filter(Number.isFinite); if (!values.length) return ''; const max = Math.max(...values, 1); return `<div class="mini-chart"><div class="mini-chart-title"><span>${label}</span><small>${direction === 'max' ? 'HIGHER IS BETTER' : 'LOWER IS BETTER'}</small></div>${strategies.map(strategy => { const raw = aggregates[strategy][`avg_${key}`], value = raw == null ? NaN : Number(raw), width = Number.isFinite(value) ? Math.max(4, value / max * 100) : 0; return `<div class="chart-row"><span class="strategy-label">${strategy.toUpperCase()}</span><div class="chart-track"><div class="chart-bar strategy-${strategy}" style="width:${width}%"></div></div><strong>${Number.isFinite(value) ? `${formatExperimentValue(value)}${suffix}` : '—'}</strong></div>`; }).join('')}</div>`; }).filter(Boolean).join('') || '<div class="analytics-empty"><span>No supported chart data was returned.</span></div>';
     }
+    renderScenarioResults(result);
 }
 
 async function loadBackendExperimentHistory() {
@@ -965,6 +1094,7 @@ async function handleRunComparison() {
     const bar = document.getElementById('experiment-progress-bar');
     updateExperimentConfigurationSummary();
     if (!strategies.length) { setExperimentMonitor('failed', { message: 'Select at least one strategy before running an experiment.' }); return; }
+    clearExperimentResults();
     const config = {
         scenarios: [scenario], strategies, workload,
         seed: Number(document.getElementById('experiment-seed')?.value || 0),
@@ -1094,6 +1224,7 @@ function renderExperimentHistory() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+    initializeHospitalityTooltips();
     initHospitalityBuilder();
     window.addEventListener('hospitality-scenarios-updated', event => {
         refreshHospitalityScenarioSelectors(event.detail?.scenarioId || null).catch(error => {

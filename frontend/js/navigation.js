@@ -85,6 +85,7 @@ function setupCardHandlers() {
         });
     }
 
+
     // Future modules - show coming soon modal
     ['deployment'].forEach(moduleId => {
         const card = document.getElementById(`${moduleId}-card`);
@@ -124,6 +125,7 @@ export function navigateToHospitalityLab() {
     updateActiveModule();
     window.location.href = 'pages/hospitality.html';
 }
+
 
 /**
  * Show the Coming Soon modal for a module.

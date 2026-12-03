@@ -30,7 +30,7 @@ from app.hospitality.rl.policy import (
     sanitize_hospitality_model_name,
     save_hospitality_checkpoint,
 )
-from app.hospitality.scenario_loader import build_hospitality_state
+from app.hospitality.scenario_loader import all_hospitality_scenario_ids, build_hospitality_state
 from app.rl.ppo import ActorCritic, RolloutBuffer, resolve_device
 
 
@@ -218,7 +218,19 @@ def evaluate_hospitality_policy(
     deterministic: bool = True,
 ) -> dict[str, Any]:
     """Evaluate a trained Hospitality ``ActorCritic`` across scenarios and seeds."""
-    target_scenarios = scenarios or list(PREDEFINED_SCENARIOS)
+    target_scenarios: list[str]
+    if scenarios:
+        expanded: list[str] = []
+        valid_ids = set(all_hospitality_scenario_ids())
+        for item in scenarios:
+            for resolved in resolve_training_scenarios(item):
+                if resolved not in valid_ids:
+                    raise ValueError(f"Unknown Hospitality scenario '{resolved}'")
+                if resolved not in expanded:
+                    expanded.append(resolved)
+        target_scenarios = expanded
+    else:
+        target_scenarios = list(PREDEFINED_SCENARIOS)
     target_seeds = seeds if seeds is not None else [seed + i for i in range(episodes_per_scenario)]
     model.eval()
 
@@ -570,14 +582,17 @@ class HospitalityPPOTrainer:
                 {k: v.to(self.device) for k, v in best_state_dict.items()}
             )
 
-        eval_summary = evaluate_hospitality_policy(
-            self.model,
-            scenarios=list(PREDEFINED_SCENARIOS),
-            seeds=[0, 101, 202],
-            max_steps=cfg.max_steps_per_episode,
-            dynamic_requests=False,
-            deterministic=True,
-        )
+        if not stopped_early:
+            eval_summary = evaluate_hospitality_policy(
+                self.model,
+                scenarios=list(PREDEFINED_SCENARIOS),
+                seeds=[0, 101, 202],
+                max_steps=cfg.max_steps_per_episode,
+                dynamic_requests=False,
+                deterministic=True,
+            )
+        else:
+            eval_summary = {}
 
         final_ckpt_path = save_hospitality_checkpoint(
             self.model,
