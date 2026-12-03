@@ -33,3 +33,16 @@ test('Hospitality selectors refresh after builder persistence changes', () => {
     assert.match(script, /refreshHospitalityScenarioSelectors/);
     assert.match(script, /event\.detail\?\.scenarioId/);
 });
+
+test('Hospitality builder supports interactive editing safeguards', () => {
+    for (const id of ['hospitality-builder-selection', 'hospitality-builder-undo', 'hospitality-builder-redo', 'hospitality-builder-zoom-in', 'hospitality-builder-zoom-out', 'hospitality-builder-zoom-reset']) {
+        assert.match(page, new RegExp(`id="${id}"`));
+    }
+    for (const marker of ['selectedObject', 'deleteSelected', 'validDestination', 'beginDrag', 'is-drop-invalid']) {
+        assert.match(builder, new RegExp(marker.replace(/[+]/g, '\\+')));
+    }
+    assert.match(page, /Ctrl\+Z/);
+    assert.match(page, /Ctrl\+Y/);
+    assert.match(builder, /HISTORY_LIMIT/);
+    assert.match(builder, /hospitality-builder-selection/);
+});

@@ -1,133 +1,81 @@
-import {
-    createHospitalityCustomScenario,
-    deleteHospitalityCustomScenario,
-    duplicateHospitalityCustomScenario,
-    getHospitalityCustomScenario,
-    listHospitalityCustomScenarios,
-    updateHospitalityCustomScenario,
-} from './api.js';
+import { createHospitalityCustomScenario, deleteHospitalityCustomScenario, duplicateHospitalityCustomScenario, getHospitalityCustomScenario, listHospitalityCustomScenarios, updateHospitalityCustomScenario } from './api.js';
 
-const MIN_GRID = 4;
-const MAX_GRID = 30;
+const MIN_GRID = 4, MAX_GRID = 30, HISTORY_LIMIT = 80;
+const COLLECTIONS = ['obstacles', 'passing_bays', 'stations', 'targets', 'agents'];
 const TOOL_LABELS = { select: 'Select', obstacle: 'Wall / obstacle', passing_bay: 'Passing bay', station: 'Service station', target: 'Dining table / room', agent: 'Service agent', request: 'Request', eraser: 'Eraser' };
+let scenario = null, persistedName = null, initialized = false, selected = null, hoverPoint = null, drag = null, zoom = 1;
+let undoStack = [], redoStack = [];
 
-let scenario = null;
-let persistedName = null;
-let initialized = false;
-
-function emptyScenario(width = 12, height = 12) {
-    return { id: '', name: '', facility_type: 'restaurant', subtitle: 'Custom Hospitality scenario', description: 'User-created Hospitality scenario.', grid_width: width, grid_height: height, passing_bays: [], obstacles: [], stations: [], targets: [], agents: [], initial_requests: [] };
-}
-
+function emptyScenario(width = 12, height = 12) { return { id: '', name: '', facility_type: 'restaurant', subtitle: 'Custom Hospitality scenario', description: 'User-created Hospitality scenario.', grid_width: width, grid_height: height, passing_bays: [], obstacles: [], stations: [], targets: [], agents: [], initial_requests: [] }; }
 function key(point) { return `${point.x},${point.y}`; }
 function inside(point) { return Number.isInteger(point?.x) && Number.isInteger(point?.y) && point.x >= 0 && point.x < scenario.grid_width && point.y >= 0 && point.y < scenario.grid_height; }
-function allObjects() { return [...scenario.obstacles, ...scenario.passing_bays, ...scenario.stations, ...scenario.targets, ...scenario.agents]; }
+function allObjects() { return COLLECTIONS.flatMap(collection => scenario[collection]); }
 function occupied(point) { return allObjects().some(item => key(item) === key(point)); }
-function setFeedback(message, error = false) { const element = document.getElementById('hospitality-builder-feedback'); if (element) { element.textContent = message; element.classList.toggle('is-error', error); } }
-function notifyScenarioCatalogChanged(scenarioId = null) { window.dispatchEvent(new CustomEvent('hospitality-scenarios-updated', { detail: { scenarioId } })); }
-function markDirty() { document.getElementById('builder-scenario-status').textContent = 'Unsaved changes'; document.getElementById('builder-scenario-status').classList.add('is-unsaved'); }
-function nextId(prefix, items) { const used = new Set(items.map(item => item.id)); let index = 1; while (used.has(`${prefix}${index}`)) index += 1; return `${prefix}${index}`; }
-
-function renderSelectors() {
-    const target = document.getElementById('hospitality-builder-request-target');
-    const station = document.getElementById('hospitality-builder-request-station');
-    if (target) target.replaceChildren(...scenario.targets.map(item => new Option(`${item.id} · ${item.label}`, item.id)));
-    if (station) station.replaceChildren(...scenario.stations.map(item => new Option(`${item.code} · ${item.name}`, item.id)));
-}
-
-function renderStats() {
-    const values = { 'hospitality-builder-dimensions': `${scenario.grid_width} × ${scenario.grid_height}`, 'hospitality-builder-map-size': `${scenario.grid_width} × ${scenario.grid_height}`, 'hospitality-builder-obstacle-count': scenario.obstacles.length, 'hospitality-builder-passing-bay-count': scenario.passing_bays.length, 'hospitality-builder-station-count': scenario.stations.length, 'hospitality-builder-agent-count': scenario.agents.length, 'hospitality-builder-request-count': scenario.initial_requests.length };
-    Object.entries(values).forEach(([id, value]) => { const element = document.getElementById(id); if (element) element.textContent = value; });
-}
-
-function renderGrid() {
-    const grid = document.getElementById('hospitality-builder-grid');
-    if (!grid) return;
-    grid.replaceChildren();
-    grid.style.gridTemplateColumns = `repeat(${scenario.grid_width}, minmax(24px, 1fr))`;
-    grid.style.gridTemplateRows = `repeat(${scenario.grid_height}, minmax(24px, 1fr))`;
-    grid.style.aspectRatio = `${scenario.grid_width} / ${scenario.grid_height}`;
-    for (let y = 0; y < scenario.grid_height; y += 1) for (let x = 0; x < scenario.grid_width; x += 1) {
-        const point = { x, y };
-        const cell = document.createElement('button');
-        cell.type = 'button'; cell.className = 'builder-cell'; cell.setAttribute('role', 'gridcell'); cell.setAttribute('aria-label', `Cell ${x}, ${y}`);
-        const obstacle = scenario.obstacles.find(item => key(item) === key(point));
-        const bay = scenario.passing_bays.find(item => key(item) === key(point));
-        const station = scenario.stations.find(item => key(item) === key(point));
-        const target = scenario.targets.find(item => key(item) === key(point));
-        const agent = scenario.agents.find(item => key(item) === key(point));
-        if (obstacle) { cell.classList.add('obstacle'); cell.textContent = '▦'; cell.title = obstacle.label || obstacle.kind; }
-        if (bay) { cell.classList.add('goal'); cell.textContent = '◇'; cell.title = bay.label || 'Passing bay'; }
-        if (station) { cell.classList.add('goal'); cell.textContent = station.code; cell.title = `${station.name} · capacity ${station.capacity}`; }
-        if (target) { cell.classList.add('goal'); cell.textContent = '◎'; cell.title = target.label; }
-        if (agent) { cell.classList.add('robot', 'robot-color-1'); cell.textContent = '●'; cell.title = `${agent.id} · ${agent.role}`; }
-        cell.addEventListener('click', () => editCell(point));
-        grid.appendChild(cell);
-    }
-    renderSelectors(); renderStats();
-}
-
-function editCell(point) {
-    const tool = document.getElementById('hospitality-builder-tool')?.value || 'obstacle';
-    if (!inside(point)) return;
-    if (tool === 'eraser') {
-        for (const collection of ['obstacles', 'passing_bays', 'stations', 'targets', 'agents']) {
-            const index = scenario[collection].findIndex(item => key(item) === key(point));
-            if (index >= 0) { const removed = scenario[collection][index]; scenario[collection].splice(index, 1); scenario.initial_requests = scenario.initial_requests.filter(request => request.station_id !== removed.id && request.target_id !== removed.id); markDirty(); renderGrid(); return; }
-        }
-        return;
-    }
-    if (occupied(point)) { setFeedback('That cell is already occupied. Use Eraser first.', true); return; }
-    if (tool === 'obstacle') scenario.obstacles.push({ id: nextId('wall_', scenario.obstacles), x: point.x, y: point.y, kind: 'wall', label: 'Custom wall' });
-    if (tool === 'passing_bay') scenario.passing_bays.push({ x: point.x, y: point.y, label: 'BAY' });
-    if (tool === 'station') { const kind = document.getElementById('hospitality-builder-station-kind').value; scenario.stations.push({ id: nextId('station_', scenario.stations), code: kind.slice(0, 1).toUpperCase(), name: `${kind[0].toUpperCase()}${kind.slice(1)} station`, kind, x: point.x, y: point.y, capacity: Number(document.getElementById('hospitality-builder-capacity').value || 1), dwell_steps: Number(document.getElementById('hospitality-builder-dwell').value || 1), active_agent_ids: [], queue_agent_ids: [], total_served: 0 }); }
-    if (tool === 'target') scenario.targets.push({ id: nextId('target_', scenario.targets), label: scenario.facility_type === 'hotel' ? 'Room' : 'Table', kind: scenario.facility_type === 'hotel' ? 'room' : 'table', x: point.x, y: point.y });
-    if (tool === 'agent') { const role = document.getElementById('hospitality-builder-role').value; scenario.agents.push({ id: nextId('agent_', scenario.agents), name: `${role} ${scenario.agents.length + 1}`, role, x: point.x, y: point.y, home_x: point.x, home_y: point.y, priority: 1, status: 'idle', phase: 'idle', assigned_request_id: null, carrying_label: null, dwell_remaining: 0, yield_cooldown: 0, planned_path: [], steps_moved: 0, steps_waiting: 0 }); }
-    markDirty(); renderGrid();
-}
+function objectAt(point) { return allObjects().find(item => key(item) === key(point)) || null; }
+function objectRef(item) { if (!item) return null; const collection = COLLECTIONS.find(name => scenario[name].includes(item)); return collection ? { collection, id: item.id || key(item) } : null; }
+function selectedObject() { if (!selected) return null; return (scenario[selected.collection] || []).find(item => (item.id || key(item)) === selected.id) || null; }
+function feedback(message, error = false) { const el = document.getElementById('hospitality-builder-feedback'); if (el) { el.textContent = message; el.classList.toggle('is-error', error); } }
+function dirty() { const el = document.getElementById('builder-scenario-status'); if (el) { el.textContent = 'Unsaved changes'; el.classList.add('is-unsaved'); } }
+function nextId(prefix, items) { const used = new Set(items.map(item => item.id)); let n = 1; while (used.has(`${prefix}${n}`)) n += 1; return `${prefix}${n}`; }
+function snapshot() { return structuredClone(scenario); }
+function restore(value) { scenario = structuredClone(value); selected = null; syncForm(); renderAll(); }
+function commit(label, mutator) { const before = snapshot(); mutator(); if (JSON.stringify(before) === JSON.stringify(scenario)) return false; undoStack.push({ label, before, after: snapshot() }); if (undoStack.length > HISTORY_LIMIT) undoStack.shift(); redoStack = []; dirty(); renderAll(); feedback(`${label} applied.`); return true; }
+function undo() { const entry = undoStack.pop(); if (!entry) return feedback('Nothing to undo.'); redoStack.push(entry); restore(entry.before); feedback(`Undid ${entry.label.toLowerCase()}.`); }
+function redo() { const entry = redoStack.pop(); if (!entry) return feedback('Nothing to redo.'); undoStack.push(entry); restore(entry.after); feedback(`Redid ${entry.label.toLowerCase()}.`); }
 
 function localValidate() {
-    const errors = [];
-    if (!Number.isInteger(scenario.grid_width) || scenario.grid_width < MIN_GRID || scenario.grid_width > MAX_GRID) errors.push(`Width must be an integer from ${MIN_GRID} to ${MAX_GRID}.`);
-    if (!Number.isInteger(scenario.grid_height) || scenario.grid_height < MIN_GRID || scenario.grid_height > MAX_GRID) errors.push(`Height must be an integer from ${MIN_GRID} to ${MAX_GRID}.`);
-    const seen = new Set();
-    for (const item of allObjects()) { if (!inside(item)) errors.push('An object is outside the grid.'); if (seen.has(key(item))) errors.push(`Objects overlap at ${key(item)}.`); seen.add(key(item)); }
+    const errors = []; if (!Number.isInteger(scenario.grid_width) || scenario.grid_width < MIN_GRID || scenario.grid_width > MAX_GRID) errors.push(`Width must be an integer from ${MIN_GRID} to ${MAX_GRID}.`); if (!Number.isInteger(scenario.grid_height) || scenario.grid_height < MIN_GRID || scenario.grid_height > MAX_GRID) errors.push(`Height must be an integer from ${MIN_GRID} to ${MAX_GRID}.`);
+    const seen = new Set(); for (const item of allObjects()) { if (!inside(item)) errors.push(`Object ${item.id || key(item)} is outside the grid.`); if (seen.has(key(item))) errors.push(`Objects overlap at ${key(item)}.`); seen.add(key(item)); }
     for (const request of scenario.initial_requests) { if (!scenario.targets.some(item => item.id === request.target_id)) errors.push(`Request ${request.id} references an unknown target.`); if (!scenario.stations.some(item => item.id === request.station_id)) errors.push(`Request ${request.id} references an unknown station.`); }
-    const element = document.getElementById('hospitality-builder-validation');
-    if (element) { element.textContent = errors.length ? errors.join(' ') : 'Local validation passed; server reachability validation runs on save.'; element.classList.toggle('is-error', Boolean(errors.length)); element.classList.toggle('is-valid', !errors.length); }
-    return !errors.length;
+    const el = document.getElementById('hospitality-builder-validation'); if (el) { el.textContent = errors.length ? errors.join(' ') : 'Local validation passed; server reachability validation runs on save.'; el.classList.toggle('is-error', Boolean(errors.length)); el.classList.toggle('is-valid', !errors.length); } return errors;
 }
-
-async function refreshSavedScenarios() {
-    const data = await listHospitalityCustomScenarios();
-    const select = document.getElementById('hospitality-builder-saved');
-    if (select) { select.replaceChildren(new Option('Select saved scenario', '')); (data.scenarios || []).forEach(item => select.append(new Option(item.name || item.id, item.id))); }
+function renderStats() { const values = { 'hospitality-builder-dimensions': `${scenario.grid_width} × ${scenario.grid_height}`, 'hospitality-builder-map-size': `${scenario.grid_width} × ${scenario.grid_height}`, 'hospitality-builder-obstacle-count': scenario.obstacles.length, 'hospitality-builder-passing-bay-count': scenario.passing_bays.length, 'hospitality-builder-station-count': scenario.stations.length, 'hospitality-builder-agent-count': scenario.agents.length, 'hospitality-builder-request-count': scenario.initial_requests.length }; Object.entries(values).forEach(([id, value]) => { const el = document.getElementById(id); if (el) el.textContent = value; }); const undoButton = document.getElementById('hospitality-builder-undo'), redoButton = document.getElementById('hospitality-builder-redo'); if (undoButton) undoButton.disabled = !undoStack.length; if (redoButton) redoButton.disabled = !redoStack.length; }
+function renderSelectors() { const target = document.getElementById('hospitality-builder-request-target'), station = document.getElementById('hospitality-builder-request-station'); if (target) target.replaceChildren(...scenario.targets.map(item => new Option(`${item.id} · ${item.label}`, item.id))); if (station) station.replaceChildren(...scenario.stations.map(item => new Option(`${item.code} · ${item.name}`, item.id))); }
+function propertyInput(label, field, value, type = 'text') { return `<label>${label}<input data-object-field="${field}" type="${type}" value="${String(value ?? '').replaceAll('"', '&quot;')}"></label>`; }
+function renderSelection() {
+    const panel = document.getElementById('hospitality-builder-selection'); if (!panel) return; const item = selectedObject(); if (!item) { panel.innerHTML = '<div class="hospitality-property-title">Scenario properties</div><p class="builder-help">No object selected. Choose Select, then click an object to inspect or edit it.</p>'; return; }
+    const type = selected.collection === 'obstacles' ? 'Wall' : selected.collection === 'passing_bays' ? 'Passing Bay' : selected.collection === 'stations' ? 'Station' : selected.collection === 'targets' ? 'Target' : 'Agent'; let html = `<div class="hospitality-property-title">${type} · ${item.id || 'Passing bay'}</div><p class="builder-coordinate">Position: <strong>(${item.x}, ${item.y})</strong></p>`;
+    if (selected.collection === 'stations') html += propertyInput('Station ID / name', 'name', item.name) + propertyInput('Station kind', 'kind', item.kind) + `<div class="hospitality-inline-fields">${propertyInput('Capacity', 'capacity', item.capacity, 'number')}${propertyInput('Dwell/service steps', 'dwell_steps', item.dwell_steps, 'number')}</div>`;
+    else if (selected.collection === 'agents') html += propertyInput('Agent ID', 'id', item.id) + propertyInput('Role', 'role', item.role) + propertyInput('Agent name', 'name', item.name) + `<p class="builder-coordinate">Spawn position: (${item.home_x}, ${item.home_y})</p>` + propertyInput('Priority', 'priority', item.priority, 'number');
+    else if (selected.collection === 'targets') html += propertyInput('Target ID / name', 'id', item.id) + propertyInput('Label', 'label', item.label) + propertyInput('Target kind', 'kind', item.kind);
+    else if (selected.collection === 'obstacles') html += propertyInput('Object type', 'kind', item.kind) + propertyInput('Label', 'label', item.label || ''); else html += propertyInput('Label', 'label', item.label || 'BAY');
+    panel.innerHTML = `${html}<button type="button" class="btn-action builder-delete-action" id="hospitality-builder-delete-selected">Delete selected object</button>`; panel.querySelectorAll('[data-object-field]').forEach(control => control.addEventListener('change', () => editProperty(control.dataset.objectField, control.value))); panel.querySelector('#hospitality-builder-delete-selected')?.addEventListener('click', deleteSelected);
 }
-
+function renderGrid() {
+    const grid = document.getElementById('hospitality-builder-grid'); if (!grid) return; grid.replaceChildren(); grid.style.gridTemplateColumns = `repeat(${scenario.grid_width}, minmax(24px, 1fr))`; grid.style.gridTemplateRows = `repeat(${scenario.grid_height}, minmax(24px, 1fr))`; grid.style.aspectRatio = `${scenario.grid_width} / ${scenario.grid_height}`; grid.style.transform = `scale(${zoom})`; grid.style.transformOrigin = 'center center'; grid.dataset.zoom = zoom;
+    for (let y = 0; y < scenario.grid_height; y += 1) for (let x = 0; x < scenario.grid_width; x += 1) { const point = { x, y }, item = objectAt(point), cell = document.createElement('button'); cell.type = 'button'; cell.className = 'builder-cell'; cell.setAttribute('role', 'gridcell'); cell.setAttribute('aria-label', `Cell ${x}, ${y}`); cell.title = `(${x}, ${y})`; if (hoverPoint && key(hoverPoint) === key(point)) cell.classList.add('is-hovered'); if (drag && key(drag.destination) === key(point)) cell.classList.add(drag.valid ? 'is-drop-valid' : 'is-drop-invalid');
+        if (item) { const ref = objectRef(item); cell.dataset.objectType = ref.collection; cell.dataset.objectId = ref.id; if (selected && selected.collection === ref.collection && selected.id === ref.id) cell.classList.add('is-selected'); if (ref.collection === 'obstacles') { cell.classList.add('obstacle'); cell.textContent = '▦'; } if (ref.collection === 'passing_bays') { cell.classList.add('goal'); cell.textContent = '◇'; } if (ref.collection === 'stations') { cell.classList.add('goal'); cell.textContent = item.code; } if (ref.collection === 'targets') { cell.classList.add('goal'); cell.textContent = '◎'; } if (ref.collection === 'agents') { cell.classList.add('robot', 'robot-color-1'); cell.textContent = '●'; } }
+        cell.addEventListener('pointerenter', event => { hoverPoint = point; event.currentTarget.classList.add('is-hovered'); }); cell.addEventListener('pointerleave', event => { hoverPoint = null; event.currentTarget.classList.remove('is-hovered'); }); cell.addEventListener('pointerdown', event => beginDrag(event, point)); cell.addEventListener('click', () => editCell(point)); grid.appendChild(cell); }
+    renderSelectors(); renderStats(); renderSelection(); localValidate();
+}
+function renderAll() { renderGrid(); }
+function syncForm() { const ids = { 'hospitality-builder-name': scenario.name || '', 'hospitality-builder-facility': scenario.facility_type || 'restaurant', 'hospitality-builder-width': scenario.grid_width, 'hospitality-builder-height': scenario.grid_height }; Object.entries(ids).forEach(([id, value]) => { const el = document.getElementById(id); if (el) el.value = value; }); const title = document.getElementById('builder-scenario-name'); if (title) title.textContent = scenario.name || 'New scenario'; }
+function syncToolPalette(value) { document.querySelectorAll('[data-hospitality-tool]').forEach(button => button.classList.toggle('is-active', button.dataset.hospitalityTool === value)); const readout = document.getElementById('hospitality-builder-tool-readout'); if (readout) readout.textContent = TOOL_LABELS[value] || value; }
+function selectObject(item) { selected = objectRef(item); const tool = document.getElementById('hospitality-builder-tool'); if (tool) tool.value = 'select'; syncToolPalette('select'); renderGrid(); feedback(item ? `${item.id || 'Passing bay'} selected.` : 'Selection cleared.'); }
+function deleteSelected() { const item = selectedObject(); if (!item) return feedback('Select an object first.', true); const ref = selected; commit(`Deleted ${item.id || 'passing bay'}`, () => { scenario[ref.collection] = scenario[ref.collection].filter(candidate => candidate !== item); if (item.id) scenario.initial_requests = scenario.initial_requests.filter(request => request.station_id !== item.id && request.target_id !== item.id); selected = null; }); }
+function editProperty(field, rawValue) { const item = selectedObject(); if (!item) return; const numeric = ['capacity', 'dwell_steps', 'priority'], value = numeric.includes(field) ? Number(rawValue) : rawValue; if (numeric.includes(field) && (!Number.isInteger(value) || value < 1)) return feedback(`${field} must be a positive integer.`, true); if (field === 'id' && allObjects().some(other => other !== item && other.id === value)) return feedback('IDs must be unique.', true); if (field === 'id') { const oldId = item.id; commit('Changed object ID', () => { item.id = value; scenario.initial_requests.forEach(request => { if (request.target_id === oldId) request.target_id = value; if (request.station_id === oldId) request.station_id = value; }); selected.id = value; }); } else commit(`Changed ${field.replace('_', ' ')}`, () => { item[field] = value; if (field === 'name' && selected.collection === 'stations') item.code = String(value || 'S').slice(0, 1).toUpperCase(); }); }
+function validDestination(item, point) { return inside(point) && (!occupied(point) || key(item) === key(point)); }
+function moveSelected(point) { const item = selectedObject(); if (!item) return; if (!validDestination(item, point)) return feedback(`Cell (${point.x}, ${point.y}) is occupied or invalid.`, true); commit(`Moved ${item.id || 'passing bay'}`, () => { item.x = point.x; item.y = point.y; if (selected.collection === 'agents') { item.home_x = point.x; item.home_y = point.y; } }); }
+function beginDrag(event, point) { const item = objectAt(point); if (!item || event.button !== 0) return; selectObject(item); drag = { item, origin: point, destination: point, valid: true, moved: false, pointerId: event.pointerId }; try { event.currentTarget.setPointerCapture?.(event.pointerId); } catch { /* Synthetic clicks may not have an active pointer capture. */ } }
+function finishDrag() { if (!drag) return; const current = drag; drag = null; if (current.moved) { if (current.valid) moveSelected(current.destination); else feedback('Move cancelled: destination is invalid.', true); } renderGrid(); }
+function editCell(point) { if (!inside(point)) return; if (drag) { drag.destination = point; drag.valid = validDestination(drag.item, point); drag.moved = key(point) !== key(drag.origin); renderGrid(); return; } const tool = document.getElementById('hospitality-builder-tool')?.value || 'select', existing = objectAt(point); if (tool === 'select' || existing) return selectObject(existing); if (tool === 'eraser') return existing ? (selectObject(existing), deleteSelected()) : selectObject(null); if (occupied(point)) return feedback('That cell is already occupied.', true);
+    commit(`Placed ${TOOL_LABELS[tool] || 'object'}`, () => { if (tool === 'obstacle') scenario.obstacles.push({ id: nextId('wall_', scenario.obstacles), x: point.x, y: point.y, kind: 'wall', label: 'Custom wall' }); if (tool === 'passing_bay') scenario.passing_bays.push({ x: point.x, y: point.y, label: 'BAY' }); if (tool === 'station') { const kind = document.getElementById('hospitality-builder-station-kind').value; scenario.stations.push({ id: nextId('station_', scenario.stations), code: kind.slice(0, 1).toUpperCase(), name: `${kind[0].toUpperCase()}${kind.slice(1)} station`, kind, x: point.x, y: point.y, capacity: Number(document.getElementById('hospitality-builder-capacity').value || 1), dwell_steps: Number(document.getElementById('hospitality-builder-dwell').value || 1), active_agent_ids: [], queue_agent_ids: [], total_served: 0 }); } if (tool === 'target') scenario.targets.push({ id: nextId('target_', scenario.targets), label: scenario.facility_type === 'hotel' ? 'Room' : 'Table', kind: scenario.facility_type === 'hotel' ? 'room' : 'table', x: point.x, y: point.y }); if (tool === 'agent') { const role = document.getElementById('hospitality-builder-role').value; scenario.agents.push({ id: nextId('agent_', scenario.agents), name: `${role} ${scenario.agents.length + 1}`, role, x: point.x, y: point.y, home_x: point.x, home_y: point.y, priority: 1, status: 'idle', phase: 'idle', assigned_request_id: null, carrying_label: null, dwell_remaining: 0, yield_cooldown: 0, planned_path: [], steps_moved: 0, steps_waiting: 0 }); } }); }
+function applyGrid() { const width = Number(document.getElementById('hospitality-builder-width').value), height = Number(document.getElementById('hospitality-builder-height').value); if (!Number.isInteger(width) || !Number.isInteger(height) || width < MIN_GRID || height < MIN_GRID || width > MAX_GRID || height > MAX_GRID) return feedback(`Grid dimensions must be integers from ${MIN_GRID} to ${MAX_GRID}.`, true); commit('Changed grid dimensions', () => { scenario.grid_width = width; scenario.grid_height = height; for (const collection of COLLECTIONS) scenario[collection] = scenario[collection].filter(item => inside(item)); }); }
+function addRequest() { const target = document.getElementById('hospitality-builder-request-target').value, station = document.getElementById('hospitality-builder-request-station').value; if (!target || !station) return feedback('Add at least one target and station first.', true); commit('Added request', () => scenario.initial_requests.push({ id: nextId('REQ-', scenario.initial_requests), label: 'Custom service request', request_type: 'Standard Service', target_id: target, station_id: station, priority: Number(document.getElementById('hospitality-builder-request-priority').value), created_step: Number(document.getElementById('hospitality-builder-request-created').value || 0) })); }
+function zoomBy(delta) { zoom = Math.min(1.5, Math.max(0.7, Number((zoom + delta).toFixed(2)))); renderGrid(); feedback(`Zoom ${Math.round(zoom * 100)}%.`); }
+async function refreshSavedScenarios() { const data = await listHospitalityCustomScenarios(), select = document.getElementById('hospitality-builder-saved'); if (select) { select.replaceChildren(new Option('Select saved scenario', '')); (data.scenarios || []).forEach(item => select.append(new Option(item.name || item.id, item.id))); } }
 function readScenarioForm() { scenario.name = document.getElementById('hospitality-builder-name').value.trim(); scenario.facility_type = document.getElementById('hospitality-builder-facility').value; }
-function loadDraft(value) { scenario = structuredClone(value); persistedName = scenario.id || scenario.name; document.getElementById('hospitality-builder-name').value = scenario.name || scenario.id || ''; document.getElementById('hospitality-builder-facility').value = scenario.facility_type || 'restaurant'; document.getElementById('hospitality-builder-width').value = scenario.grid_width; document.getElementById('hospitality-builder-height').value = scenario.grid_height; document.getElementById('builder-scenario-name').textContent = scenario.name || 'New scenario'; document.getElementById('builder-scenario-status').textContent = persistedName ? 'Saved' : 'Unsaved draft'; renderGrid(); }
-
-async function saveDraft() { readScenarioForm(); if (!localValidate()) return; if (!scenario.name) { setFeedback('Enter a scenario name before saving.', true); return; } try { const saved = persistedName ? await updateHospitalityCustomScenario(persistedName, scenario) : await createHospitalityCustomScenario(scenario.name, scenario); persistedName = saved.id || scenario.name; loadDraft(saved); await refreshSavedScenarios(); notifyScenarioCatalogChanged(persistedName); setFeedback('Scenario saved. It is now available in Simulation and Experiments.'); } catch (error) { setFeedback(error.message, true); } }
-
-async function loadSaved(event) { if (!event.target.value) return; try { loadDraft(await getHospitalityCustomScenario(event.target.value)); setFeedback('Scenario loaded for editing.'); } catch (error) { setFeedback(error.message, true); } }
-async function duplicateDraft() { readScenarioForm(); const name = window.prompt('Name for the duplicate scenario:', `${scenario.name || 'hospitality_map'}_copy`); if (!name) return; try { const saved = persistedName ? await duplicateHospitalityCustomScenario(persistedName, name) : await createHospitalityCustomScenario(name, scenario); loadDraft(saved); await refreshSavedScenarios(); notifyScenarioCatalogChanged(saved.id || name); } catch (error) { setFeedback(error.message, true); } }
-async function deleteDraft() { if (!persistedName || !window.confirm(`Delete custom scenario '${persistedName}'?`)) return; const deletedId = persistedName; try { await deleteHospitalityCustomScenario(deletedId); loadDraft(emptyScenario()); persistedName = null; await refreshSavedScenarios(); notifyScenarioCatalogChanged(); setFeedback('Scenario deleted.'); } catch (error) { setFeedback(error.message, true); } }
-function addRequest() { const target = document.getElementById('hospitality-builder-request-target').value; const station = document.getElementById('hospitality-builder-request-station').value; if (!target || !station) { setFeedback('Add at least one target and station first.', true); return; } scenario.initial_requests.push({ id: nextId('REQ-', scenario.initial_requests), label: 'Custom service request', request_type: 'Standard Service', target_id: target, station_id: station, priority: Number(document.getElementById('hospitality-builder-request-priority').value), created_step: Number(document.getElementById('hospitality-builder-request-created').value || 0) }); markDirty(); renderGrid(); }
-function applyGrid() { const width = Number(document.getElementById('hospitality-builder-width').value); const height = Number(document.getElementById('hospitality-builder-height').value); scenario.grid_width = width; scenario.grid_height = height; for (const collection of ['obstacles', 'passing_bays', 'stations', 'targets', 'agents']) scenario[collection] = scenario[collection].filter(item => inside(item)); markDirty(); renderGrid(); localValidate(); }
-
-function syncToolPalette(value) { document.querySelectorAll('[data-hospitality-tool]').forEach(button => button.classList.toggle('is-active', button.dataset.hospitalityTool === value)); }
+function loadDraft(value) { scenario = structuredClone(value); persistedName = scenario.id || scenario.name; undoStack = []; redoStack = []; selected = null; syncForm(); renderAll(); }
+async function saveDraft() { readScenarioForm(); if (localValidate().length) return; if (!scenario.name) return feedback('Enter a scenario name before saving.', true); try { const saved = persistedName ? await updateHospitalityCustomScenario(persistedName, scenario) : await createHospitalityCustomScenario(scenario.name, scenario); persistedName = saved.id || scenario.name; loadDraft(saved); await refreshSavedScenarios(); window.dispatchEvent(new CustomEvent('hospitality-scenarios-updated', { detail: { scenarioId: persistedName } })); feedback('Scenario saved.'); } catch (error) { feedback(error.message, true); } }
+async function loadSaved(event) { if (!event.target.value) return; try { loadDraft(await getHospitalityCustomScenario(event.target.value)); feedback('Scenario loaded for editing.'); } catch (error) { feedback(error.message, true); } }
+async function duplicateDraft() { readScenarioForm(); const name = window.prompt('Name for the duplicate scenario:', `${scenario.name || 'hospitality_map'}_copy`); if (!name) return; try { const saved = persistedName ? await duplicateHospitalityCustomScenario(persistedName, name) : await createHospitalityCustomScenario(name, scenario); loadDraft(saved); await refreshSavedScenarios(); window.dispatchEvent(new CustomEvent('hospitality-scenarios-updated', { detail: { scenarioId: saved.id || name } })); } catch (error) { feedback(error.message, true); } }
+async function deleteDraft() { if (!persistedName || !window.confirm(`Delete custom scenario '${persistedName}'?`)) return; try { await deleteHospitalityCustomScenario(persistedName); loadDraft(emptyScenario()); persistedName = null; await refreshSavedScenarios(); window.dispatchEvent(new CustomEvent('hospitality-scenarios-updated')); feedback('Scenario deleted.'); } catch (error) { feedback(error.message, true); } }
 
 export function initHospitalityBuilder() {
-    if (initialized || !document.getElementById('hospitality-builder-grid')) return;
-    initialized = true; scenario = emptyScenario(); renderGrid(); localValidate();
-    document.getElementById('hospitality-builder-tool').addEventListener('change', event => { document.getElementById('hospitality-builder-tool-readout').textContent = TOOL_LABELS[event.target.value]; syncToolPalette(event.target.value); });
-    document.querySelectorAll('[data-hospitality-tool]').forEach(button => button.addEventListener('click', () => { const select = document.getElementById('hospitality-builder-tool'); select.value = button.dataset.hospitalityTool; select.dispatchEvent(new Event('change', { bubbles: true })); }));
-    document.getElementById('hospitality-builder-apply-grid').addEventListener('click', applyGrid);
-    document.getElementById('hospitality-builder-add-request').addEventListener('click', addRequest);
-    document.getElementById('hospitality-builder-save').addEventListener('click', saveDraft);
-    document.getElementById('hospitality-builder-saved').addEventListener('change', loadSaved);
-    document.getElementById('hospitality-builder-new').addEventListener('click', () => { persistedName = null; loadDraft(emptyScenario()); });
-    document.getElementById('hospitality-builder-duplicate').addEventListener('click', duplicateDraft);
-    document.getElementById('hospitality-builder-delete').addEventListener('click', deleteDraft);
-    refreshSavedScenarios().catch(error => setFeedback(error.message, true));
+    if (initialized || !document.getElementById('hospitality-builder-grid')) return; initialized = true; scenario = emptyScenario(); renderAll();
+    document.getElementById('hospitality-builder-tool').addEventListener('change', event => syncToolPalette(event.target.value)); document.querySelectorAll('[data-hospitality-tool]').forEach(button => button.addEventListener('click', () => { const select = document.getElementById('hospitality-builder-tool'); select.value = button.dataset.hospitalityTool; syncToolPalette(select.value); }));
+    document.getElementById('hospitality-builder-apply-grid').addEventListener('click', applyGrid); document.getElementById('hospitality-builder-add-request').addEventListener('click', addRequest); document.getElementById('hospitality-builder-save').addEventListener('click', saveDraft); document.getElementById('hospitality-builder-saved').addEventListener('change', loadSaved); document.getElementById('hospitality-builder-new').addEventListener('click', () => loadDraft(emptyScenario())); document.getElementById('hospitality-builder-duplicate').addEventListener('click', duplicateDraft); document.getElementById('hospitality-builder-delete').addEventListener('click', deleteDraft);
+    document.getElementById('hospitality-builder-undo')?.addEventListener('click', undo); document.getElementById('hospitality-builder-redo')?.addEventListener('click', redo); document.getElementById('hospitality-builder-zoom-in')?.addEventListener('click', () => zoomBy(0.1)); document.getElementById('hospitality-builder-zoom-out')?.addEventListener('click', () => zoomBy(-0.1)); document.getElementById('hospitality-builder-zoom-reset')?.addEventListener('click', () => { zoom = 1; renderGrid(); });
+    document.addEventListener('pointerup', finishDrag); document.addEventListener('pointermove', event => { if (!drag) return; const cell = document.elementFromPoint(event.clientX, event.clientY)?.closest('.builder-cell'); const match = /^Cell (\d+), (\d+)$/.exec(cell?.getAttribute('aria-label') || ''); if (match) editCell({ x: Number(match[1]), y: Number(match[2]) }); }); document.addEventListener('keydown', event => { const typing = ['input', 'textarea', 'select'].includes(event.target?.tagName?.toLowerCase()); if (event.key === 'Escape') { if (drag) { drag = null; renderGrid(); feedback('Move cancelled.'); } else selectObject(null); return; } if (typing && !(event.ctrlKey && event.key.toLowerCase() === 's')) return; if (event.ctrlKey && event.key.toLowerCase() === 'z') { event.preventDefault(); undo(); } else if (event.ctrlKey && event.key.toLowerCase() === 'y') { event.preventDefault(); redo(); } else if (event.ctrlKey && event.key.toLowerCase() === 's') { event.preventDefault(); saveDraft(); } else if ((event.key === 'Delete' || event.key === 'Backspace') && selectedObject()) { event.preventDefault(); deleteSelected(); } });
+    refreshSavedScenarios().catch(error => feedback(error.message, true));
 }

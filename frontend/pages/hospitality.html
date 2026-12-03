@@ -248,83 +248,32 @@
 
                 <!-- Experiments View -->
                 <section id="experiments-view" class="experiments-view hidden" aria-labelledby="experiments-title">
-                    <div class="workspace-header">
-                        <h2 id="experiments-title">Coordination Strategy Experiments</h2>
-                        <div class="scenario-info">
-                            <span class="scenario-name">Compare coordination strategies</span>
-                            <span class="grid-dimensions">Hospitality metrics</span>
+                    <header class="experiments-header">
+                        <div><span class="experiments-eyebrow">ANALYTICS WORKSPACE</span><h2 id="experiments-title">Coordination Strategy Experiments</h2><p>Compare Hospitality coordination strategies across reproducible workloads and inspect persisted runs.</p></div>
+                        <div class="experiment-header-badge">BACKEND RUNNER <span class="status-dot connected"></span></div>
+                    </header>
+
+                    <section class="experiment-config experiment-config-dashboard" aria-labelledby="experiment-config-title">
+                        <div class="experiment-section-heading"><div><span class="experiments-eyebrow">01 · CONFIGURE</span><h3 id="experiment-config-title">Experiment setup</h3></div><span class="experiment-config-summary" id="experiment-config-summary">5 strategies · 3 runs/seed</span></div>
+                        <div class="experiment-config-grid">
+                            <div class="experiment-field experiment-scenario-field"><label for="experiment-scenario">Scenario set</label><select id="experiment-scenario" class="scenario-select"><option value="all" selected>All available scenarios</option><optgroup label="Restaurant Operations"><option value="bistro_narrow_aisle">Bistro Narrow Aisle</option><option value="busy_dining_hall">Busy Dining Hall</option><option value="kitchen_rush_hour">Kitchen Rush Hour</option></optgroup><optgroup label="Hotel Operations"><option value="hotel_corridor_crossing">Hotel Corridor Crossing</option><option value="grand_hotel_atrium">Grand Hotel Floor</option></optgroup></select><small>Canonical and saved custom Hospitality scenarios</small></div>
+                            <div class="experiment-field experiment-workload-field"><label for="experiment-workload">Workload</label><select id="experiment-workload" class="scenario-select"><option value="static" selected>Static workload</option><option value="dynamic">Dynamic arrivals</option></select></div>
+                            <div class="experiment-field"><label for="experiment-runs">Runs / seed</label><input id="experiment-runs" type="number" min="1" max="20" value="3"></div>
+                            <div class="experiment-field"><label for="experiment-max-steps">Maximum steps</label><input id="experiment-max-steps" type="number" min="1" max="2000" value="120"></div>
+                            <div class="experiment-field"><label for="experiment-seed">Base seed</label><input id="experiment-seed" type="number" min="0" value="0"></div>
+                            <div class="experiment-field dynamic-experiment-field hidden"><label for="experiment-arrivals">Dynamic arrivals</label><input id="experiment-arrivals" type="number" min="0" max="100" value="3"></div>
+                            <div class="experiment-field dynamic-experiment-field hidden"><label for="experiment-interval">Arrival interval</label><input id="experiment-interval" type="number" min="1" value="5"></div>
+                            <div class="experiment-field experiment-rl-field hidden"><label for="experiment-rl-model">RL model</label><select id="experiment-rl-model" class="scenario-select"><option value="hospitality_ppo">hospitality_ppo</option></select></div>
                         </div>
-                    </div>
-
-                    <div class="experiment-config">
-                        <div class="experiment-field">
-                            <label for="experiment-scenario">Hospitality map</label>
-                            <select id="experiment-scenario" class="scenario-select">
-                                <option value="all" selected>All five scenarios</option>
-                                <optgroup label="Restaurant Operations">
-                                    <option value="bistro_narrow_aisle">Bistro Narrow Aisle</option>
-                                    <option value="busy_dining_hall">Busy Dining Hall</option>
-                                    <option value="kitchen_rush_hour">Kitchen Rush Hour</option>
-                                </optgroup>
-                                <optgroup label="Hotel Operations">
-                                    <option value="hotel_corridor_crossing">Hotel Corridor Crossing</option>
-                                    <option value="grand_hotel_atrium">Grand Hotel Floor</option>
-                                </optgroup>
-                            </select>
-                        </div>
-                        <div class="experiment-strategies" aria-label="Compared strategies">
-                            <span class="experiment-field-label">Strategies</span>
-                            <div class="strategy-chips" id="experiment-strategy-controls">
-                                <label class="strategy-chip"><input type="checkbox" value="full" checked> FULL</label>
-                                <label class="strategy-chip"><input type="checkbox" value="priority" checked> PRIORITY</label>
-                                <label class="strategy-chip"><input type="checkbox" value="reservation" checked> RESERVATION</label>
-                                <label class="strategy-chip"><input type="checkbox" value="deadlock" checked> DEADLOCK</label>
-                                <label class="strategy-chip"><input type="checkbox" value="rl" checked> RL</label>
-                            </div>
-                        </div>
-                        <div class="experiment-field"><label for="experiment-workload">Workload</label><select id="experiment-workload" class="scenario-select"><option value="static" selected>Static</option><option value="dynamic">Dynamic arrivals</option></select></div>
-                        <div class="experiment-field"><label for="experiment-runs">Runs / seed</label><input id="experiment-runs" type="number" min="1" max="20" value="3"></div>
-                        <div class="experiment-field"><label for="experiment-max-steps">Max steps</label><input id="experiment-max-steps" type="number" min="1" max="2000" value="120"></div>
-                        <div class="experiment-field dynamic-experiment-field hidden"><label for="experiment-arrivals">Dynamic arrivals</label><input id="experiment-arrivals" type="number" min="0" max="100" value="3"></div>
-                        <div class="experiment-field dynamic-experiment-field hidden"><label for="experiment-interval">Arrival interval</label><input id="experiment-interval" type="number" min="1" value="5"></div>
-                        <div class="experiment-field"><label for="experiment-seed">Base seed</label><input id="experiment-seed" type="number" min="0" value="0"></div>
-                        <div class="experiment-field"><label for="experiment-rl-model">RL model</label><select id="experiment-rl-model" class="scenario-select"><option value="hospitality_ppo">hospitality_ppo</option></select></div>
-                        <button class="btn btn-primary experiment-run" id="run-comparison">Run Experiment</button>
-                    </div>
-
-                    <div class="experiment-progress" id="experiment-progress" role="status" aria-live="polite">
-                        <div class="progress-copy" id="experiment-progress-copy">Ready to compare the selected strategies with the backend experiment runner.</div>
-                        <div class="progress-track"><div class="progress-bar" id="experiment-progress-bar"></div></div>
-                    </div>
-
-                    <div class="experiment-summary" id="experiment-summary">
-                        <div class="metric-card"><div class="metric-value">—</div><div class="metric-label">Run a comparison</div></div>
-                    </div>
-
-                    <div class="experiment-results-grid">
-                        <section class="experiment-panel">
-                            <div class="section-title">Metric Comparison</div>
-                            <div class="table-scroll">
-                                <table class="experiment-table" id="experiment-table">
-                                    <thead><tr><th>Metric</th><th>Strategy results</th></tr></thead>
-                                    <tbody><tr><td colspan="5" class="table-empty">Click Run Comparison to evaluate strategies.</td></tr></tbody>
-                                </table>
-                            </div>
-                        </section>
-
-                        <section class="experiment-panel">
-                            <div class="section-title">Comparison Charts</div>
-                            <div id="experiment-charts" class="experiment-charts">
-                                <div class="chart-empty">Charts appear after a comparison.</div>
-                            </div>
-                        </section>
-                    </div>
-
-                    <section class="experiment-panel experiment-history">
-                        <div class="section-title">Recent Experiment History</div>
-                        <div id="experiment-history-list" class="history-list"><span class="table-empty">No experiment runs yet.</span></div>
+                        <div class="experiment-strategies" aria-label="Compared strategies"><div class="experiment-field-label">Strategies to compare <small>Select one or more</small></div><div class="strategy-chips" id="experiment-strategy-controls"><label class="strategy-chip"><input type="checkbox" value="full" checked><span>FULL</span><small>Baseline</small></label><label class="strategy-chip"><input type="checkbox" value="priority" checked><span>PRIORITY</span><small>Priority</small></label><label class="strategy-chip"><input type="checkbox" value="reservation" checked><span>RESERVATION</span><small>Reservations</small></label><label class="strategy-chip"><input type="checkbox" value="deadlock" checked><span>DEADLOCK</span><small>Recovery</small></label><label class="strategy-chip"><input type="checkbox" value="rl" checked><span>RL</span><small>Policy</small></label></div></div>
+                        <div class="experiment-config-footer"><span id="experiment-config-help">Results use the selected scenario set, strategies, workload, and seed configuration.</span><button class="btn btn-primary experiment-run" id="run-comparison">Run Experiment <span>→</span></button></div>
                     </section>
-                    <section class="experiment-panel experiment-history"><div class="section-title">Persistent Experiment History</div><div id="backend-experiment-history" class="history-list"><span class="table-empty">No saved backend experiments.</span></div></section>
+
+                    <section class="experiment-monitor experiment-panel" id="experiment-progress" role="status" aria-live="polite"><div class="experiment-section-heading"><div><span class="experiments-eyebrow">02 · EXECUTION MONITOR</span><h3>Experiment progress</h3></div><span class="experiment-status-badge is-idle" id="experiment-status-badge">READY</span></div><div class="monitor-layout"><div class="monitor-progress-main"><div class="progress-copy" id="experiment-progress-copy">Ready to compare the selected strategies with the backend experiment runner.</div><div class="progress-track"><div class="progress-bar" id="experiment-progress-bar"></div></div><div class="monitor-progress-meta"><span id="experiment-progress-percent">0%</span><span id="experiment-progress-runs">0 / 0 runs</span></div></div><div class="monitor-stats"><div><span>Scenario</span><strong id="experiment-monitor-scenario">—</strong></div><div><span>Strategy</span><strong id="experiment-monitor-strategy">—</strong></div><div><span>Successful</span><strong id="experiment-monitor-successful">—</strong></div><div><span>Failed</span><strong id="experiment-monitor-failed">—</strong></div></div></div></section>
+
+                    <section class="experiment-results-area" aria-labelledby="experiment-results-title"><div class="experiment-section-heading"><div><span class="experiments-eyebrow">03 · RESULTS</span><h3 id="experiment-results-title">Comparison results</h3></div><span class="experiment-result-context" id="experiment-result-context">Run an experiment to populate analytics</span></div><div class="experiment-summary" id="experiment-summary"><div class="analytics-empty"><strong>No results yet</strong><span>Run a comparison to see supported KPIs, tables, and charts.</span></div></div><div class="experiment-results-grid"><section class="experiment-panel experiment-table-panel"><div class="panel-heading"><span class="section-title">Metric comparison</span><span class="panel-hint">Mean · standard deviation</span></div><div class="table-scroll"><table class="experiment-table" id="experiment-table"><thead><tr><th>Metric</th><th>Strategy results</th></tr></thead><tbody><tr><td colspan="5" class="table-empty">No experiment results available.</td></tr></tbody></table></div></section><section class="experiment-panel experiment-chart-panel"><div class="panel-heading"><span class="section-title">Comparison charts</span><span class="panel-hint">Relative scale</span></div><div id="experiment-charts" class="experiment-charts"><div class="analytics-empty"><span>Charts appear after a completed run.</span></div></div></section></div></section>
+
+                    <section class="experiment-history-layout"><section class="experiment-panel experiment-history"><div class="experiment-section-heading"><div><span class="experiments-eyebrow">04 · SESSION</span><h3>Recent comparisons</h3></div><span class="panel-hint">In-memory</span></div><div id="experiment-history-list" class="history-list"><span class="table-empty">No experiment runs yet.</span></div></section><section class="experiment-panel experiment-history"><div class="experiment-section-heading"><div><span class="experiments-eyebrow">05 · PERSISTED</span><h3>Experiment history</h3></div><span class="panel-hint">Select a run to inspect</span></div><div id="backend-experiment-history" class="history-list"><span class="table-empty">No saved backend experiments.</span></div></section></section>
                 </section>
 
                 <!-- Hospitality Scenario Builder -->
@@ -355,12 +304,14 @@
                             <div class="hospitality-tool-note"><span class="hospitality-tool-note-mark">i</span><span>Request details are configured in Properties.</span></div>
                         </aside>
                         <section class="builder-editor hospitality-builder-map" aria-label="Interactive Hospitality grid editor">
-                            <div class="builder-editor-header"><div><span class="section-title">Map editor</span><p>Place hospitality objects on the grid.</p></div><div class="hospitality-map-header-meta"><span class="builder-tool-readout" id="hospitality-builder-tool-readout">Wall / obstacle</span><span class="hospitality-map-size" id="hospitality-builder-map-size">12 × 12</span></div></div>
+                            <div class="builder-editor-header"><div><span class="section-title">Map editor</span><p>Click objects to select; drag selected objects to move.</p></div><div class="hospitality-map-header-meta"><span class="builder-tool-readout" id="hospitality-builder-tool-readout">Wall / obstacle</span><span class="hospitality-map-size" id="hospitality-builder-map-size">12 × 12</span></div></div>
+                            <div class="builder-map-controls" aria-label="Map editing controls"><button class="btn-mini" id="hospitality-builder-zoom-out" type="button" title="Zoom out">−</button><button class="btn-mini" id="hospitality-builder-zoom-reset" type="button" title="Reset zoom">100%</button><button class="btn-mini" id="hospitality-builder-zoom-in" type="button" title="Zoom in">+</button><button class="btn-mini" id="hospitality-builder-undo" type="button" title="Undo (Ctrl+Z)" disabled>Undo</button><button class="btn-mini" id="hospitality-builder-redo" type="button" title="Redo (Ctrl+Y)" disabled>Redo</button></div>
                             <div class="builder-grid-shell"><div id="hospitality-builder-grid" class="builder-grid" role="grid" aria-label="Hospitality Scenario Builder grid"></div></div>
                             <div class="builder-legend"><span class="legend-item"><span class="legend-obstacle"></span>Wall</span><span class="legend-item"><span class="legend-bay">◇</span>Passing bay</span><span class="legend-item"><span class="legend-station">K</span>Station</span><span class="legend-item"><span class="legend-robot"></span>Agent</span><span class="legend-item"><span class="legend-goal"></span>Target</span></div>
                         </section>
                         <aside class="hospitality-builder-properties" aria-label="Hospitality Scenario Builder properties">
                             <div class="builder-panel-heading"><span class="section-title">Properties</span><span class="builder-panel-kicker">CONFIGURE</span></div>
+                            <div class="hospitality-property-section hospitality-selection-card" id="hospitality-builder-selection" aria-live="polite"></div>
                             <div class="hospitality-property-section"><div class="hospitality-property-title">Grid dimensions</div><div class="builder-dimension-fields"><label for="hospitality-builder-width">Width</label><input id="hospitality-builder-width" type="number" min="4" max="30" value="12"><label for="hospitality-builder-height">Height</label><input id="hospitality-builder-height" type="number" min="4" max="30" value="12"></div><button class="btn btn-primary builder-action" id="hospitality-builder-apply-grid" type="button">Apply grid</button></div>
                             <div class="hospitality-property-section"><div class="hospitality-property-title">Station configuration</div><label for="hospitality-builder-station-kind">Station kind</label><select id="hospitality-builder-station-kind" class="scenario-select"><option value="kitchen">Kitchen</option><option value="bar">Bar</option><option value="dish">Dish</option><option value="linen">Linen</option><option value="desk">Desk</option><option value="elevator">Elevator</option></select><div class="hospitality-inline-fields"><label for="hospitality-builder-capacity">Capacity<input id="hospitality-builder-capacity" type="number" min="1" max="6" value="1"></label><label for="hospitality-builder-dwell">Dwell steps<input id="hospitality-builder-dwell" type="number" min="1" max="100" value="1"></label></div></div>
                             <div class="hospitality-property-section"><div class="hospitality-property-title">Agent configuration</div><label for="hospitality-builder-role">Agent role</label><select id="hospitality-builder-role" class="scenario-select"><option>Server</option><option>Runner</option><option>Busser</option><option>Lead Server</option><option>Room Service</option><option>Housekeeping</option><option>Concierge</option><option>Porter</option></select></div>

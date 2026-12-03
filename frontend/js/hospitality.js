@@ -746,39 +746,62 @@ function selectedExperimentStrategies() {
 function updateDynamicExperimentControls() {
     const dynamic = document.getElementById('experiment-workload')?.value === 'dynamic';
     document.querySelectorAll('.dynamic-experiment-field').forEach(field => field.classList.toggle('hidden', !dynamic));
+    updateExperimentConfigurationSummary();
 }
+
+function updateExperimentConfigurationSummary() {
+    const strategies = selectedExperimentStrategies();
+    const workload = document.getElementById('experiment-workload')?.value || 'static';
+    const runs = Number(document.getElementById('experiment-runs')?.value || 3);
+    const scenario = document.getElementById('experiment-scenario')?.selectedOptions?.[0]?.textContent || 'All available scenarios';
+    const summary = document.getElementById('experiment-config-summary');
+    const help = document.getElementById('experiment-config-help');
+    if (summary) summary.textContent = `${strategies.length} strateg${strategies.length === 1 ? 'y' : 'ies'} · ${runs} runs/seed`;
+    if (help) help.textContent = `${scenario} · ${workload === 'dynamic' ? 'Dynamic arrivals' : 'Static workload'} · ${strategies.length} selected strateg${strategies.length === 1 ? 'y' : 'ies'}.`;
+    document.querySelectorAll('#experiment-strategy-controls .strategy-chip').forEach(chip => chip.classList.toggle('is-selected', chip.querySelector('input')?.checked));
+    document.querySelector('.experiment-rl-field')?.classList.toggle('hidden', !strategies.includes('rl'));
+}
+
+function setExperimentMonitor(status, details = {}) {
+    const badge = document.getElementById('experiment-status-badge');
+    const copy = document.getElementById('experiment-progress-copy');
+    const bar = document.getElementById('experiment-progress-bar');
+    const percent = Number(details.progress_pct ?? 0);
+    const state = String(status || 'ready').toLowerCase();
+    if (badge) { badge.textContent = state.replaceAll('_', ' ').toUpperCase(); badge.className = `experiment-status-badge is-${state}`; }
+    if (copy && details.message) copy.textContent = details.message;
+    if (bar) { bar.style.width = `${Math.max(0, Math.min(100, percent))}%`; bar.classList.toggle('is-running', state === 'running'); }
+    const percentEl = document.getElementById('experiment-progress-percent'); if (percentEl) percentEl.textContent = `${Math.round(percent)}%`;
+    const runsEl = document.getElementById('experiment-progress-runs'); if (runsEl) runsEl.textContent = `${details.completed_runs ?? 0} / ${details.total_runs ?? 0} runs`;
+    const scenarioEl = document.getElementById('experiment-monitor-scenario'); if (scenarioEl) scenarioEl.textContent = document.getElementById('experiment-scenario')?.selectedOptions?.[0]?.textContent || '—';
+    const strategyEl = document.getElementById('experiment-monitor-strategy'); if (strategyEl) strategyEl.textContent = selectedExperimentStrategies().map(item => item.toUpperCase()).join(' · ') || '—';
+    const successfulEl = document.getElementById('experiment-monitor-successful'); if (successfulEl) successfulEl.textContent = details.successful_runs ?? (details.completed_runs != null && details.failed_runs != null ? Math.max(0, details.completed_runs - details.failed_runs) : '—');
+    const failedEl = document.getElementById('experiment-monitor-failed'); if (failedEl) failedEl.textContent = details.failed_runs ?? '—';
+}
+
+function formatExperimentValue(value, digits = 2) { return value === null || value === undefined || Number.isNaN(Number(value)) ? '—' : Number(value).toLocaleString(undefined, { maximumFractionDigits: digits }); }
+function resultMetricDefinitions() { return [['completion_rate', 'Completion rate', 'max', '%'], ['makespan', 'Makespan', 'min', ''], ['avg_request_wait', 'Avg request wait', 'min', ''], ['throughput', 'Throughput', 'max', ''], ['deadlocks_detected', 'Deadlocks', 'min', ''], ['fairness', 'Fairness', 'max', '']]; }
 
 function renderBackendExperiment(result) {
     if (!result) return;
-    const copy = document.getElementById('experiment-progress-copy');
-    if (copy) copy.textContent = `Experiment ${result.experiment_id} completed: ${result.completed_runs}/${result.total_runs} runs (${result.failed_runs} failed).`;
+    const total = result.total_runs ?? 0;
+    const failedRuns = result.failed_runs ?? 0;
+    setExperimentMonitor(failedRuns ? 'partial' : 'completed', { progress_pct: 100, completed_runs: result.completed_runs ?? total, total_runs: total, failed_runs: failedRuns, successful_runs: Math.max(0, (result.completed_runs ?? total) - failedRuns), message: `Experiment ${result.experiment_id} completed: ${result.completed_runs ?? total}/${total} runs (${failedRuns} failed).` });
+    const context = document.getElementById('experiment-result-context'); if (context) context.textContent = `${result.configuration?.scenarios?.join(', ') || 'Hospitality scenarios'} · ${result.configuration?.workload || 'static'} workload`;
     const table = document.querySelector('#experiment-table');
     const aggregates = result.aggregates || {};
     const strategies = Object.keys(aggregates);
     if (table) {
-        table.querySelector('thead').innerHTML = `<tr><th>Metric</th>${strategies.map(s => `<th>${s.toUpperCase()}</th>`).join('')}</tr>`;
-        const metricDefs = [
-            ['completion_rate', 'Completion rate', '%'], ['makespan', 'Makespan', ''], ['avg_request_wait', 'Avg request wait', ''],
-            ['throughput', 'Throughput', ''], ['deadlocks_detected', 'Deadlocks', ''], ['fairness', 'Fairness', ''],
-        ];
-        table.querySelector('tbody').innerHTML = metricDefs.map(([key, label, suffix]) => {
-            const winners = result.rankings?.[key] || [];
-            return `<tr><th>${label}</th>${strategies.map(strategy => {
-                const value = aggregates[strategy][`avg_${key}`];
-                const failed = aggregates[strategy].failed_runs > 0;
-                const best = winners.includes(strategy) ? ' best-value' : '';
-                return `<td class="${best}">${value === null || value === undefined ? '—' : `${value}${suffix}`} ${failed ? '<small>PARTIAL</small>' : ''}</td>`;
-            }).join('')}</tr>`;
-        }).join('');
+        table.querySelector('thead').innerHTML = `<tr><th>Strategy</th><th>Runs</th>${resultMetricDefinitions().map(([, label]) => `<th>${label}<small>mean ± std</small></th>`).join('')}</tr>`;
+        table.querySelector('tbody').innerHTML = strategies.map(strategy => { const aggregate = aggregates[strategy] || {}; const partial = aggregate.failed_runs > 0; return `<tr><th><span class="strategy-table-name strategy-${strategy}">${strategy.toUpperCase()}</span><small class="result-status ${partial ? 'is-partial' : 'is-complete'}">${partial ? 'PARTIAL' : 'COMPLETE'}</small></th><td>${aggregate.successful_runs ?? 0}/${aggregate.runs ?? 0}</td>${resultMetricDefinitions().map(([key, , direction, suffix]) => { const avg = aggregate[`avg_${key}`], std = aggregate[`std_${key}`], winner = (result.rankings?.[key] || []).includes(strategy) && !partial; return `<td class="${winner ? 'best-value' : ''}">${avg == null ? '—' : `${formatExperimentValue(avg)}${suffix}`}<small>${avg == null ? '' : ` ± ${formatExperimentValue(std)}`}</small></td>`; }).join('')}</tr>`; }).join('');
+    }
+    const summary = document.getElementById('experiment-summary');
+    if (summary) {
+        const supported = resultMetricDefinitions().slice(0, 4); const cards = supported.map(([key, label, direction, suffix]) => { const candidates = strategies.filter(strategy => aggregates[strategy]?.[`avg_${key}`] != null && aggregates[strategy].failed_runs === 0); if (!candidates.length) return ''; const best = direction === 'max' ? Math.max(...candidates.map(strategy => aggregates[strategy][`avg_${key}`])) : Math.min(...candidates.map(strategy => aggregates[strategy][`avg_${key}`])); const winner = candidates.find(strategy => aggregates[strategy][`avg_${key}`] === best); return `<div class="experiment-kpi-card"><span>${label}</span><strong>${formatExperimentValue(best)}${suffix}</strong><small>BEST · ${winner.toUpperCase()}</small></div>`; }).filter(Boolean); cards.push(`<div class="experiment-kpi-card"><span>Successful runs</span><strong>${Math.max(0, (result.completed_runs ?? total) - failedRuns)}/${total}</strong><small>${failedRuns ? `${failedRuns} failed` : 'All runs successful'}</small></div>`); summary.innerHTML = cards.join('');
     }
     const charts = document.getElementById('experiment-charts');
     if (charts) {
-        const chartDefs = [['completion_rate', 'Completion rate'], ['makespan', 'Makespan'], ['avg_request_wait', 'Waiting time'], ['throughput', 'Throughput'], ['deadlocks_detected', 'Deadlocks'], ['fairness', 'Fairness']];
-        charts.innerHTML = chartDefs.map(([key, label]) => `<div class="mini-chart"><div class="mini-chart-title"><span>${label}</span></div>${strategies.map(strategy => {
-            const value = Number(aggregates[strategy][`avg_${key}`] ?? 0);
-            const max = Math.max(...strategies.map(item => Number(aggregates[item][`avg_${key}`] ?? 0)), 1);
-            return `<div class="chart-row"><span class="strategy-label">${strategy.toUpperCase()}</span><div class="chart-track"><div class="chart-bar strategy-${strategy}" style="width:${Math.max(4, value / max * 100)}%"></div></div><strong>${value}</strong></div>`;
-        }).join('')}</div>`).join('');
+        const chartDefs = resultMetricDefinitions(); charts.innerHTML = chartDefs.map(([key, label, direction, suffix]) => { const values = strategies.map(strategy => aggregates[strategy][`avg_${key}`] == null ? NaN : Number(aggregates[strategy][`avg_${key}`])).filter(Number.isFinite); if (!values.length) return ''; const max = Math.max(...values, 1); return `<div class="mini-chart"><div class="mini-chart-title"><span>${label}</span><small>${direction === 'max' ? 'HIGHER IS BETTER' : 'LOWER IS BETTER'}</small></div>${strategies.map(strategy => { const raw = aggregates[strategy][`avg_${key}`], value = raw == null ? NaN : Number(raw), width = Number.isFinite(value) ? Math.max(4, value / max * 100) : 0; return `<div class="chart-row"><span class="strategy-label">${strategy.toUpperCase()}</span><div class="chart-track"><div class="chart-bar strategy-${strategy}" style="width:${width}%"></div></div><strong>${Number.isFinite(value) ? `${formatExperimentValue(value)}${suffix}` : '—'}</strong></div>`; }).join('')}</div>`; }).filter(Boolean).join('') || '<div class="analytics-empty"><span>No supported chart data was returned.</span></div>';
     }
 }
 
@@ -788,8 +811,8 @@ async function loadBackendExperimentHistory() {
         const container = document.getElementById('backend-experiment-history');
         if (!container) return;
         const records = (data.experiments || []).filter(item => item.aggregates);
-        container.innerHTML = records.length ? records.slice(0, 10).map(item => `<button class="history-row" data-experiment-id="${item.experiment_id}"><span>${new Date(item.created_at).toLocaleString()}</span><span>${item.configuration?.workload || 'static'}</span><span>${item.configuration?.strategies?.join(', ') || ''}</span><span>${item.status}</span></button>`).join('') : '<span class="table-empty">No saved backend experiments.</span>';
-        container.querySelectorAll('[data-experiment-id]').forEach(button => button.addEventListener('click', async () => renderBackendExperiment(await getHospitalityExperiment(button.dataset.experimentId))));
+        container.innerHTML = records.length ? records.slice(0, 10).map(item => { const configuration = item.configuration || {}; const failed = item.failed_runs > 0; const scenario = configuration.scenarios?.join(', ') || 'All scenarios'; return `<button class="history-row" data-experiment-id="${item.experiment_id}" title="Inspect ${item.experiment_id}"><span class="history-date">${new Date(item.created_at).toLocaleString()}</span><span class="history-main"><strong>${scenario}</strong><small>${configuration.workload || 'static'} · ${configuration.runs || '—'} runs/seed</small></span><span class="history-strategies">${(configuration.strategies || []).map(strategy => `<b class="strategy-dot strategy-${strategy}">${strategy.slice(0, 1).toUpperCase()}</b>`).join('')}</span><span class="history-status ${failed ? 'is-partial' : 'is-complete'}">${failed ? 'PARTIAL' : 'COMPLETED'}</span></button>`; }).join('') : '<span class="table-empty">No saved backend experiments.</span>';
+        container.querySelectorAll('[data-experiment-id]').forEach(button => button.addEventListener('click', async () => { container.querySelectorAll('.history-row').forEach(row => row.classList.remove('is-active')); button.classList.add('is-active'); setExperimentMonitor('completed', { progress_pct: 100, completed_runs: 0, total_runs: 0, message: 'Loading historical experiment…' }); try { renderBackendExperiment(await getHospitalityExperiment(button.dataset.experimentId)); } catch (error) { setExperimentMonitor('failed', { message: `Unable to load historical experiment: ${error.message}` }); } }));
     } catch (error) {
         appendLocalEvent(`Experiment history unavailable: ${error.message}`, 'deadlock');
     }
@@ -940,7 +963,8 @@ async function handleRunComparison() {
     const strategies = selectedExperimentStrategies();
     const copy = document.getElementById('experiment-progress-copy');
     const bar = document.getElementById('experiment-progress-bar');
-    if (!strategies.length) { if (copy) copy.textContent = 'Select at least one strategy.'; return; }
+    updateExperimentConfigurationSummary();
+    if (!strategies.length) { setExperimentMonitor('failed', { message: 'Select at least one strategy before running an experiment.' }); return; }
     const config = {
         scenarios: [scenario], strategies, workload,
         seed: Number(document.getElementById('experiment-seed')?.value || 0),
@@ -950,24 +974,25 @@ async function handleRunComparison() {
         dynamic_interval: Number(document.getElementById('experiment-interval')?.value || 5),
         rl_model_id: document.getElementById('experiment-rl-model')?.value || 'hospitality_ppo',
     };
-    if (bar) bar.classList.add('is-running');
+    const runButton = document.getElementById('run-comparison');
+    if (runButton) runButton.disabled = true;
+    setExperimentMonitor('running', { progress_pct: 0, completed_runs: 0, total_runs: 0, failed_runs: 0, message: 'Starting experiment runner…' });
     try {
         const started = await startHospitalityExperiment(config);
         activeHospitalityExperimentId = started.experiment_id;
         let status = await getHospitalityExperimentStatus(activeHospitalityExperimentId);
         while (status.status === 'running') {
-            if (copy) copy.textContent = `Running ${status.completed_runs}/${status.total_runs} experiment runs…`;
-            if (bar) bar.style.width = `${status.progress_pct}%`;
+            setExperimentMonitor('running', { ...status, message: `Running ${status.completed_runs}/${status.total_runs} experiment runs…` });
             await new Promise(resolve => window.setTimeout(resolve, 250));
             status = await getHospitalityExperimentStatus(activeHospitalityExperimentId);
         }
-        const result = await getHospitalityExperiment(activeHospitalityExperimentId);
-        renderBackendExperiment(result);
+        if (status.status === 'failed') { setExperimentMonitor('failed', { ...status, message: status.error || 'Experiment runner failed.' }); return; }
+        renderBackendExperiment(await getHospitalityExperiment(activeHospitalityExperimentId));
         await loadBackendExperimentHistory();
     } catch (error) {
-        if (copy) copy.textContent = `Experiment failed: ${error.message}`;
+        setExperimentMonitor('failed', { message: `Experiment failed: ${error.message}` });
     } finally {
-        if (bar) { bar.classList.remove('is-running'); bar.style.width = '0%'; }
+        if (runButton) runButton.disabled = false;
     }
 }
 
@@ -1101,6 +1126,9 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
     document.getElementById('experiment-workload')?.addEventListener('change', updateDynamicExperimentControls);
+    document.getElementById('experiment-scenario')?.addEventListener('change', updateExperimentConfigurationSummary);
+    document.querySelectorAll('#experiment-strategy-controls input').forEach(input => input.addEventListener('change', updateExperimentConfigurationSummary));
+    ['experiment-runs', 'experiment-max-steps', 'experiment-seed'].forEach(id => document.getElementById(id)?.addEventListener('input', updateExperimentConfigurationSummary));
     updateDynamicExperimentControls();
     document.getElementById('run-comparison')?.addEventListener('click', handleRunComparison);
 

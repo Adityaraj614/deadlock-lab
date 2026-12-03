@@ -25,3 +25,14 @@ test('Hospitality Experiments uses backend execution and persistent history APIs
     assert.match(script, /renderBackendExperiment/);
     assert.match(script, /loadBackendExperimentHistory/);
 });
+
+test('Hospitality Experiments exposes the analytics dashboard surfaces', () => {
+    for (const id of ['experiment-config-summary', 'experiment-status-badge', 'experiment-progress-percent', 'experiment-monitor-successful', 'experiment-monitor-failed', 'experiment-result-context']) {
+        assert.match(page, new RegExp(`id="${id}"`));
+    }
+    for (const marker of ['setExperimentMonitor', 'updateExperimentConfigurationSummary', 'mean \\u00b1 std', 'is-partial', 'history-main']) {
+        assert.match(page + script, new RegExp(marker));
+    }
+    assert.match(script, /std_\$\{key\}/);
+    assert.match(script, /getComputedStyle|experiment-rl-field/);
+});
