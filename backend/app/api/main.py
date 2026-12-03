@@ -745,7 +745,9 @@ def get_replay() -> dict:
 # --- Experiment Endpoints ---
 
 from app.experiment import add_experiment_routes
+from app.hospitality.router import router as hospitality_router
 from app.rl.router import router as rl_router
 
 add_experiment_routes(app)
 app.include_router(rl_router)
+app.include_router(hospitality_router)

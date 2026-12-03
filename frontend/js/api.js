@@ -330,6 +330,80 @@ export function getMetrics() {
     return apiFetch('/api/metrics');
 }
 
+/** --- Hospitality Lab Endpoints --- */
+
+export function listHospitalityScenarios() {
+    return apiFetch('/api/hospitality/scenarios');
+}
+
+export function getHospitalityScenario(mapId) {
+    return apiFetch(`/api/hospitality/scenarios/${encodeURIComponent(mapId)}`);
+}
+
+export function loadHospitalityScenario(mapId, strategy = 'full', maxSteps = 120, seed = 0) {
+    return apiFetch(`/api/hospitality/scenario/load/${encodeURIComponent(mapId)}`, {
+        method: 'POST',
+        body: JSON.stringify({ strategy, max_steps: maxSteps, seed }),
+    });
+}
+
+export function setHospitalityStrategy(strategy) {
+    return apiFetch('/api/hospitality/simulate/strategy', {
+        method: 'POST',
+        body: JSON.stringify({ strategy }),
+    });
+}
+
+export function stepHospitalitySimulation(strategy = null) {
+    const payload = strategy ? { strategy } : {};
+    return apiFetch('/api/hospitality/simulate/step', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+    });
+}
+
+export function runHospitalitySimulation(steps = null, strategy = null) {
+    const payload = {};
+    if (steps !== null) payload.steps = steps;
+    if (strategy) payload.strategy = strategy;
+    return apiFetch('/api/hospitality/simulate/run', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+    });
+}
+
+export function pauseHospitalitySimulation() {
+    return apiFetch('/api/hospitality/simulate/pause', { method: 'POST' });
+}
+
+export function resumeHospitalitySimulation() {
+    return apiFetch('/api/hospitality/simulate/resume', { method: 'POST' });
+}
+
+export function resetHospitalitySimulation() {
+    return apiFetch('/api/hospitality/simulate/reset', { method: 'POST' });
+}
+
+export function getHospitalityReplay() {
+    return apiFetch('/api/hospitality/simulate/replay');
+}
+
+export function injectHospitalityRequest({ targetId = null, stationId = null, priority = 2, label = null, requestType = null } = {}) {
+    const payload = { priority };
+    if (targetId) payload.target_id = targetId;
+    if (stationId) payload.station_id = stationId;
+    if (label) payload.label = label;
+    if (requestType) payload.request_type = requestType;
+    return apiFetch('/api/hospitality/requests', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+    });
+}
+
+export function getHospitalityMetrics() {
+    return apiFetch('/api/hospitality/metrics');
+}
+
 /** --- Utility --- */
 
 /**
