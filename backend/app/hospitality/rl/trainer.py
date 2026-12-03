@@ -21,6 +21,7 @@ from app.hospitality.rl.env import (
     PROTOCOL_B_TRAIN_SCENARIOS,
     PROTOCOL_B_VAL_SCENARIOS,
     HospitalityRLEnv,
+    ScheduledInjection,
 )
 from app.hospitality.rl.observations import CRITIC_OBS_DIM, OBS_DIM
 from app.hospitality.rl.policy import (
@@ -71,6 +72,28 @@ def _compute_fairness_and_service_stats(state: HospitalityState) -> tuple[float,
     return round(avg_req_wait, 2), round(fairness, 3), round(throughput, 4), unresolved
 
 
+def _compute_extended_metrics(state: HospitalityState) -> dict[str, Any]:
+    """Derive additional experiment metrics without inventing unavailable values."""
+    requests = list(state.requests)
+    completed = [request for request in requests if request.status == "completed"]
+    wait_times = [
+        float((request.started_step if request.started_step is not None else state.current_step) - request.created_step)
+        for request in requests
+    ]
+    service_times = [
+        float((request.completed_step or state.current_step) - (request.started_step or request.created_step))
+        for request in completed
+    ]
+    return {
+        "max_request_wait": round(max(wait_times), 2) if wait_times else 0.0,
+        "max_service_time": round(max(service_times), 2) if service_times else 0.0,
+        "distance_per_completed_request": round(state.metrics.total_path_length / max(len(completed), 1), 2),
+        "congestion_exposure": len(state.hotspots),
+        # Station occupancy/utilization is not instrumented by HospitalityMetrics.
+        "station_utilization": None,
+    }
+
+
 def run_hospitality_episode(
     *,
     scenario_name: str,
@@ -80,6 +103,7 @@ def run_hospitality_episode(
     model: Optional[ActorCritic] = None,
     dynamic_requests: bool = False,
     deterministic: bool = True,
+    injection_schedule: Optional[list[ScheduledInjection]] = None,
 ) -> dict[str, Any]:
     """Run one deterministic Hospitality episode for either RL or any traditional strategy."""
     strat = strategy.lower()
@@ -92,6 +116,7 @@ def run_hospitality_episode(
             dynamic_requests=dynamic_requests,
             randomize_demand=False,
             seed=seed,
+            injection_schedule=injection_schedule,
         )
         obs, info = env.reset(seed=seed)
         runner = HospitalityPolicyRunner(model, deterministic=deterministic, max_steps=max_steps)
@@ -120,14 +145,17 @@ def run_hospitality_episode(
         engine = HospitalityEngine(initial)
         schedule = []
         if dynamic_requests:
-            probe_env = HospitalityRLEnv(
-                scenario_name=scenario_name,
-                max_steps=max_steps,
-                dynamic_requests=True,
-                seed=seed,
-            )
-            probe_env.reset(seed=seed)
-            schedule = list(probe_env._pending_injections)
+            if injection_schedule is not None:
+                schedule = list(injection_schedule)
+            else:
+                probe_env = HospitalityRLEnv(
+                    scenario_name=scenario_name,
+                    max_steps=max_steps,
+                    dynamic_requests=True,
+                    seed=seed,
+                )
+                probe_env.reset(seed=seed)
+                schedule = list(probe_env._pending_injections)
         while (
             engine.state.current_step < max_steps
             and engine.state.status not in ("completed", "max_steps_reached", "deadlocked", "paused")
@@ -174,6 +202,7 @@ def run_hospitality_episode(
         "throughput": throughput,
         "fairness": fairness,
         "reward": round(ep_reward, 3),
+        **_compute_extended_metrics(st),
     }
 
 

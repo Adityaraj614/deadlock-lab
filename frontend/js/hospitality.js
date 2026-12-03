@@ -1,6 +1,10 @@
 import {
     checkConnection,
     getHospitalityReplay,
+    getHospitalityExperiment,
+    getHospitalityExperimentStatus,
+    listHospitalityExperiments,
+    getHospitalityExperimentOptions,
     injectHospitalityRequest,
     listHospitalityRLModels,
     listHospitalityScenarios,
@@ -9,6 +13,7 @@ import {
     resetHospitalitySimulation,
     resumeHospitalitySimulation,
     setHospitalityStrategy,
+    startHospitalityExperiment,
     stepHospitalitySimulation,
 } from './api.js';
 import {
@@ -16,6 +21,7 @@ import {
     runStrategyComparison,
 } from './hospitality_engine.js';
 import { getHospitalityMap } from './hospitality_maps.js';
+import { initHospitalityBuilder } from './hospitality_builder.js';
 
 const SPEED_DELAY_MS = {
     1: 550,
@@ -55,6 +61,7 @@ let requestInFlight = false;
 let clearedEventWatermark = -1;
 let experimentHistory = [];
 let hospitalityRlModels = [];
+let activeHospitalityExperimentId = null;
 
 function selectedMapId() {
     return document.getElementById('map-select')?.value || 'bistro_narrow_aisle';
@@ -227,10 +234,35 @@ function populateMapDropdowns(scenarios) {
         }
         if (groups.length) {
             mapSelect.replaceChildren(...groups);
-            if (scenarios.some(s => s.id === prev)) {
-                mapSelect.value = prev;
-            }
+            if (scenarios.some(s => s.id === prev)) mapSelect.value = prev;
         }
+    }
+    const experimentSelect = document.getElementById('experiment-scenario');
+    if (experimentSelect) {
+        const previous = experimentSelect.value;
+        const allOption = new Option('All available scenarios', 'all');
+        const groups = [allOption];
+        for (const [label, items] of [['Restaurant Operations', restaurant], ['Hotel Operations', hotel]]) {
+            if (!items.length) continue;
+            const group = document.createElement('optgroup');
+            group.label = label;
+            items.forEach(item => group.appendChild(new Option(item.name, item.id)));
+            groups.push(group);
+        }
+        experimentSelect.replaceChildren(...groups);
+        experimentSelect.value = scenarios.some(item => item.id === previous) ? previous : 'all';
+    }
+}
+
+async function refreshHospitalityScenarioSelectors(selectedId = null) {
+    const listData = await listHospitalityScenarios();
+    const scenarios = listData.scenarios || [];
+    populateMapDropdowns(scenarios);
+    if (selectedId && scenarios.some(item => item.id === selectedId)) {
+        const mapSelect = document.getElementById('map-select');
+        const experimentSelect = document.getElementById('experiment-scenario');
+        if (mapSelect) mapSelect.value = selectedId;
+        if (experimentSelect) experimentSelect.value = selectedId;
     }
 }
 
@@ -698,11 +730,68 @@ async function initializeFromBackend() {
         populateMapDropdowns(listData.scenarios || []);
         const modelData = await listHospitalityRLModels();
         populateRlModelDropdown(modelData.models || []);
+        await loadBackendExperimentHistory();
         if (!currentState) {
             await handleLoadMap();
         }
     } catch (error) {
         appendLocalEvent(`Backend initialization failed: ${error.message}`, 'deadlock');
+    }
+}
+
+function selectedExperimentStrategies() {
+    return [...document.querySelectorAll('#experiment-strategy-controls input:checked')].map(input => input.value);
+}
+
+function updateDynamicExperimentControls() {
+    const dynamic = document.getElementById('experiment-workload')?.value === 'dynamic';
+    document.querySelectorAll('.dynamic-experiment-field').forEach(field => field.classList.toggle('hidden', !dynamic));
+}
+
+function renderBackendExperiment(result) {
+    if (!result) return;
+    const copy = document.getElementById('experiment-progress-copy');
+    if (copy) copy.textContent = `Experiment ${result.experiment_id} completed: ${result.completed_runs}/${result.total_runs} runs (${result.failed_runs} failed).`;
+    const table = document.querySelector('#experiment-table');
+    const aggregates = result.aggregates || {};
+    const strategies = Object.keys(aggregates);
+    if (table) {
+        table.querySelector('thead').innerHTML = `<tr><th>Metric</th>${strategies.map(s => `<th>${s.toUpperCase()}</th>`).join('')}</tr>`;
+        const metricDefs = [
+            ['completion_rate', 'Completion rate', '%'], ['makespan', 'Makespan', ''], ['avg_request_wait', 'Avg request wait', ''],
+            ['throughput', 'Throughput', ''], ['deadlocks_detected', 'Deadlocks', ''], ['fairness', 'Fairness', ''],
+        ];
+        table.querySelector('tbody').innerHTML = metricDefs.map(([key, label, suffix]) => {
+            const winners = result.rankings?.[key] || [];
+            return `<tr><th>${label}</th>${strategies.map(strategy => {
+                const value = aggregates[strategy][`avg_${key}`];
+                const failed = aggregates[strategy].failed_runs > 0;
+                const best = winners.includes(strategy) ? ' best-value' : '';
+                return `<td class="${best}">${value === null || value === undefined ? '—' : `${value}${suffix}`} ${failed ? '<small>PARTIAL</small>' : ''}</td>`;
+            }).join('')}</tr>`;
+        }).join('');
+    }
+    const charts = document.getElementById('experiment-charts');
+    if (charts) {
+        const chartDefs = [['completion_rate', 'Completion rate'], ['makespan', 'Makespan'], ['avg_request_wait', 'Waiting time'], ['throughput', 'Throughput'], ['deadlocks_detected', 'Deadlocks'], ['fairness', 'Fairness']];
+        charts.innerHTML = chartDefs.map(([key, label]) => `<div class="mini-chart"><div class="mini-chart-title"><span>${label}</span></div>${strategies.map(strategy => {
+            const value = Number(aggregates[strategy][`avg_${key}`] ?? 0);
+            const max = Math.max(...strategies.map(item => Number(aggregates[item][`avg_${key}`] ?? 0)), 1);
+            return `<div class="chart-row"><span class="strategy-label">${strategy.toUpperCase()}</span><div class="chart-track"><div class="chart-bar strategy-${strategy}" style="width:${Math.max(4, value / max * 100)}%"></div></div><strong>${value}</strong></div>`;
+        }).join('')}</div>`).join('');
+    }
+}
+
+async function loadBackendExperimentHistory() {
+    try {
+        const data = await listHospitalityExperiments();
+        const container = document.getElementById('backend-experiment-history');
+        if (!container) return;
+        const records = (data.experiments || []).filter(item => item.aggregates);
+        container.innerHTML = records.length ? records.slice(0, 10).map(item => `<button class="history-row" data-experiment-id="${item.experiment_id}"><span>${new Date(item.created_at).toLocaleString()}</span><span>${item.configuration?.workload || 'static'}</span><span>${item.configuration?.strategies?.join(', ') || ''}</span><span>${item.status}</span></button>`).join('') : '<span class="table-empty">No saved backend experiments.</span>';
+        container.querySelectorAll('[data-experiment-id]').forEach(button => button.addEventListener('click', async () => renderBackendExperiment(await getHospitalityExperiment(button.dataset.experimentId))));
+    } catch (error) {
+        appendLocalEvent(`Experiment history unavailable: ${error.message}`, 'deadlock');
     }
 }
 
@@ -845,27 +934,41 @@ async function handleAddRequest() {
 
 // --- Experiments View (retained intact for Stage 2) ---
 
-function handleRunComparison() {
-    const mapId = document.getElementById('experiment-scenario')?.value || 'bistro_narrow_aisle';
-    const map = getHospitalityMap(mapId);
+async function handleRunComparison() {
+    const scenario = document.getElementById('experiment-scenario')?.value || 'all';
+    const workload = document.getElementById('experiment-workload')?.value || 'static';
+    const strategies = selectedExperimentStrategies();
     const copy = document.getElementById('experiment-progress-copy');
     const bar = document.getElementById('experiment-progress-bar');
-
+    if (!strategies.length) { if (copy) copy.textContent = 'Select at least one strategy.'; return; }
+    const config = {
+        scenarios: [scenario], strategies, workload,
+        seed: Number(document.getElementById('experiment-seed')?.value || 0),
+        runs: Number(document.getElementById('experiment-runs')?.value || 3),
+        max_steps: Number(document.getElementById('experiment-max-steps')?.value || 120),
+        dynamic_arrivals: workload === 'dynamic' ? Number(document.getElementById('experiment-arrivals')?.value || 3) : 0,
+        dynamic_interval: Number(document.getElementById('experiment-interval')?.value || 5),
+        rl_model_id: document.getElementById('experiment-rl-model')?.value || 'hospitality_ppo',
+    };
     if (bar) bar.classList.add('is-running');
-    const results = runStrategyComparison(mapId, 120);
-    if (bar) bar.classList.remove('is-running');
-    if (copy) {
-        copy.textContent = `Comparison complete for ${map?.name || mapId} (${map?.facilityType || 'hospitality'}).`;
+    try {
+        const started = await startHospitalityExperiment(config);
+        activeHospitalityExperimentId = started.experiment_id;
+        let status = await getHospitalityExperimentStatus(activeHospitalityExperimentId);
+        while (status.status === 'running') {
+            if (copy) copy.textContent = `Running ${status.completed_runs}/${status.total_runs} experiment runs…`;
+            if (bar) bar.style.width = `${status.progress_pct}%`;
+            await new Promise(resolve => window.setTimeout(resolve, 250));
+            status = await getHospitalityExperimentStatus(activeHospitalityExperimentId);
+        }
+        const result = await getHospitalityExperiment(activeHospitalityExperimentId);
+        renderBackendExperiment(result);
+        await loadBackendExperimentHistory();
+    } catch (error) {
+        if (copy) copy.textContent = `Experiment failed: ${error.message}`;
+    } finally {
+        if (bar) { bar.classList.remove('is-running'); bar.style.width = '0%'; }
     }
-
-    renderExperimentResults(results);
-    experimentHistory.unshift({
-        mapName: map?.name || mapId,
-        bestStrategy: HOSPITALITY_STRATEGIES.find(s => results[s]?.status === 'completed') || 'full',
-        results,
-    });
-    experimentHistory = experimentHistory.slice(0, 6);
-    renderExperimentHistory();
 }
 
 function orderedResults(results) {
@@ -966,6 +1069,12 @@ function renderExperimentHistory() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+    initHospitalityBuilder();
+    window.addEventListener('hospitality-scenarios-updated', event => {
+        refreshHospitalityScenarioSelectors(event.detail?.scenarioId || null).catch(error => {
+            appendLocalEvent(`Scenario selector refresh failed: ${error.message}`, 'deadlock');
+        });
+    });
     document.querySelectorAll('.nav-item[data-view]').forEach(button => {
         button.addEventListener('click', () => showView(button.dataset.view));
     });
@@ -991,14 +1100,15 @@ document.addEventListener('DOMContentLoaded', () => {
             startPlayback();
         }
     });
+    document.getElementById('experiment-workload')?.addEventListener('change', updateDynamicExperimentControls);
+    updateDynamicExperimentControls();
+    document.getElementById('run-comparison')?.addEventListener('click', handleRunComparison);
 
     document.getElementById('add-request-btn')?.addEventListener('click', handleAddRequest);
     document.getElementById('clear-events')?.addEventListener('click', () => {
         clearedEventWatermark = currentState?.current_step ?? 0;
         renderEvents([]);
     });
-
-    document.getElementById('run-comparison')?.addEventListener('click', handleRunComparison);
 
     updateControlButtons(null);
     checkBackendStatus();

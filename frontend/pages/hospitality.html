@@ -40,9 +40,8 @@
                         <div class="nav-items">
                             <button class="nav-item active" data-view="simulation">Simulation</button>
                             <button class="nav-item" data-view="experiments">Experiments</button>
-                            <button class="nav-item is-future" data-view="scenario-builder" title="Planned for a future milestone">
+                            <button class="nav-item" data-view="scenario-builder" title="Create and manage Hospitality scenarios">
                                 <span>Scenario Builder</span>
-                                <span class="nav-item-tag">Soon</span>
                             </button>
                         </div>
                     </div>
@@ -261,8 +260,9 @@
                         <div class="experiment-field">
                             <label for="experiment-scenario">Hospitality map</label>
                             <select id="experiment-scenario" class="scenario-select">
+                                <option value="all" selected>All five scenarios</option>
                                 <optgroup label="Restaurant Operations">
-                                    <option value="bistro_narrow_aisle" selected>Bistro Narrow Aisle</option>
+                                    <option value="bistro_narrow_aisle">Bistro Narrow Aisle</option>
                                     <option value="busy_dining_hall">Busy Dining Hall</option>
                                     <option value="kitchen_rush_hour">Kitchen Rush Hour</option>
                                 </optgroup>
@@ -274,18 +274,26 @@
                         </div>
                         <div class="experiment-strategies" aria-label="Compared strategies">
                             <span class="experiment-field-label">Strategies</span>
-                            <div class="strategy-chips">
-                                <span class="strategy-chip">FULL</span>
-                                <span class="strategy-chip">PRIORITY</span>
-                                <span class="strategy-chip">RESERVATION</span>
-                                <span class="strategy-chip">DEADLOCK</span>
+                            <div class="strategy-chips" id="experiment-strategy-controls">
+                                <label class="strategy-chip"><input type="checkbox" value="full" checked> FULL</label>
+                                <label class="strategy-chip"><input type="checkbox" value="priority" checked> PRIORITY</label>
+                                <label class="strategy-chip"><input type="checkbox" value="reservation" checked> RESERVATION</label>
+                                <label class="strategy-chip"><input type="checkbox" value="deadlock" checked> DEADLOCK</label>
+                                <label class="strategy-chip"><input type="checkbox" value="rl" checked> RL</label>
                             </div>
                         </div>
-                        <button class="btn btn-primary experiment-run" id="run-comparison">Run Comparison</button>
+                        <div class="experiment-field"><label for="experiment-workload">Workload</label><select id="experiment-workload" class="scenario-select"><option value="static" selected>Static</option><option value="dynamic">Dynamic arrivals</option></select></div>
+                        <div class="experiment-field"><label for="experiment-runs">Runs / seed</label><input id="experiment-runs" type="number" min="1" max="20" value="3"></div>
+                        <div class="experiment-field"><label for="experiment-max-steps">Max steps</label><input id="experiment-max-steps" type="number" min="1" max="2000" value="120"></div>
+                        <div class="experiment-field dynamic-experiment-field hidden"><label for="experiment-arrivals">Dynamic arrivals</label><input id="experiment-arrivals" type="number" min="0" max="100" value="3"></div>
+                        <div class="experiment-field dynamic-experiment-field hidden"><label for="experiment-interval">Arrival interval</label><input id="experiment-interval" type="number" min="1" value="5"></div>
+                        <div class="experiment-field"><label for="experiment-seed">Base seed</label><input id="experiment-seed" type="number" min="0" value="0"></div>
+                        <div class="experiment-field"><label for="experiment-rl-model">RL model</label><select id="experiment-rl-model" class="scenario-select"><option value="hospitality_ppo">hospitality_ppo</option></select></div>
+                        <button class="btn btn-primary experiment-run" id="run-comparison">Run Experiment</button>
                     </div>
 
                     <div class="experiment-progress" id="experiment-progress" role="status" aria-live="polite">
-                        <div class="progress-copy" id="experiment-progress-copy">Ready to compare all four strategies on any Restaurant or Hotel map.</div>
+                        <div class="progress-copy" id="experiment-progress-copy">Ready to compare the selected strategies with the backend experiment runner.</div>
                         <div class="progress-track"><div class="progress-bar" id="experiment-progress-bar"></div></div>
                     </div>
 
@@ -298,7 +306,7 @@
                             <div class="section-title">Metric Comparison</div>
                             <div class="table-scroll">
                                 <table class="experiment-table" id="experiment-table">
-                                    <thead><tr><th>Metric</th><th>FULL</th><th>PRIORITY</th><th>RESERVATION</th><th>DEADLOCK</th></tr></thead>
+                                    <thead><tr><th>Metric</th><th>Strategy results</th></tr></thead>
                                     <tbody><tr><td colspan="5" class="table-empty">Click Run Comparison to evaluate strategies.</td></tr></tbody>
                                 </table>
                             </div>
@@ -316,27 +324,51 @@
                         <div class="section-title">Recent Experiment History</div>
                         <div id="experiment-history-list" class="history-list"><span class="table-empty">No experiment runs yet.</span></div>
                     </section>
+                    <section class="experiment-panel experiment-history"><div class="section-title">Persistent Experiment History</div><div id="backend-experiment-history" class="history-list"><span class="table-empty">No saved backend experiments.</span></div></section>
                 </section>
 
-                <!-- Future Scenario Builder Placeholder -->
+                <!-- Hospitality Scenario Builder -->
                 <section id="scenario-builder-view" class="scenario-builder-view hidden" aria-labelledby="scenario-builder-title">
-                    <div class="workspace-header">
-                        <h2 id="scenario-builder-title">Hospitality Scenario Builder</h2>
-                        <div class="scenario-info">
-                            <span class="coming-soon-badge">Planned Feature</span>
+                    <div class="hospitality-builder-toolbar">
+                        <div class="hospitality-builder-title"><span class="eyebrow">EDITOR</span><h2 id="scenario-builder-title">Hospitality Scenario Builder</h2><span class="scenario-name" id="builder-scenario-name">New scenario</span><span class="grid-dimensions" id="builder-scenario-status">Unsaved draft</span></div>
+                        <div class="hospitality-builder-scenario-fields">
+                            <div class="hospitality-toolbar-field"><label for="hospitality-builder-name">Scenario name</label><input id="hospitality-builder-name" class="rl-input" maxlength="64" placeholder="my_hospitality_map"></div>
+                            <div class="hospitality-toolbar-field"><label for="hospitality-builder-facility">Facility</label><select id="hospitality-builder-facility" class="scenario-select"><option value="restaurant">Restaurant</option><option value="hotel">Hotel</option></select></div>
+                            <div class="hospitality-toolbar-field"><label for="hospitality-builder-saved">Saved</label><select id="hospitality-builder-saved" class="scenario-select"><option value="">No saved scenarios</option></select></div>
                         </div>
+                        <div class="builder-management-actions" aria-label="Scenario actions"><button class="btn-action" id="hospitality-builder-new" type="button">New</button><button class="btn btn-primary" id="hospitality-builder-save" type="button">Save</button><button class="btn-action" id="hospitality-builder-duplicate" type="button">Duplicate</button><button class="btn-action builder-delete-action" id="hospitality-builder-delete" type="button">Delete</button></div>
                     </div>
-                    <div class="scenario-builder-placeholder">
-                        <span class="coming-soon-badge">Coming in a Later Milestone</span>
-                        <p>
-                            Custom restaurant and hotel floor-plan editing will be added after the core simulation
-                            and FastAPI backend integration are verified.
-                        </p>
-                        <p>
-                            For now, use the 5 pre-made Restaurant and Hotel maps in <strong>Simulation</strong> and
-                            <strong>Experiments</strong>, and use <strong>+ Add</strong> in the Customer Requests queue to test dynamic service loads.
-                        </p>
+                    <div class="hospitality-builder-container">
+                        <aside class="hospitality-builder-tools" aria-label="Hospitality Scenario Builder tools">
+                            <div class="builder-panel-heading"><span class="section-title">Tools</span><span class="builder-panel-kicker">PLACE</span></div>
+                            <div class="hospitality-tool-palette" role="toolbar" aria-label="Map editing tools">
+                                <button type="button" class="hospitality-tool-button is-active" data-hospitality-tool="obstacle"><span class="hospitality-tool-icon">▦</span><span>Wall / Obstacle</span></button>
+                                <button type="button" class="hospitality-tool-button" data-hospitality-tool="passing_bay"><span class="hospitality-tool-icon">◇</span><span>Passing Bay</span></button>
+                                <button type="button" class="hospitality-tool-button" data-hospitality-tool="station"><span class="hospitality-tool-icon">K</span><span>Station</span></button>
+                                <button type="button" class="hospitality-tool-button" data-hospitality-tool="target"><span class="hospitality-tool-icon">◎</span><span>Target</span></button>
+                                <button type="button" class="hospitality-tool-button" data-hospitality-tool="agent"><span class="hospitality-tool-icon">●</span><span>Agent</span></button>
+                                <button type="button" class="hospitality-tool-button" data-hospitality-tool="request"><span class="hospitality-tool-icon">↗</span><span>Request</span></button>
+                                <button type="button" class="hospitality-tool-button tool-button-danger" data-hospitality-tool="eraser"><span class="hospitality-tool-icon">⌫</span><span>Eraser</span></button>
+                            </div>
+                            <select id="hospitality-builder-tool" class="builder-tool-dropdown hospitality-builder-tool-source" aria-label="Active tool"><option value="select">Select</option><option value="obstacle" selected>Wall / obstacle</option><option value="passing_bay">Passing bay</option><option value="station">Service station</option><option value="target">Dining table / room</option><option value="agent">Service agent</option><option value="request">Request</option><option value="eraser">Eraser</option></select>
+                            <p class="builder-help">Choose a tool, then click a cell. Objects cannot overlap or occupy walls.</p>
+                            <div class="hospitality-tool-note"><span class="hospitality-tool-note-mark">i</span><span>Request details are configured in Properties.</span></div>
+                        </aside>
+                        <section class="builder-editor hospitality-builder-map" aria-label="Interactive Hospitality grid editor">
+                            <div class="builder-editor-header"><div><span class="section-title">Map editor</span><p>Place hospitality objects on the grid.</p></div><div class="hospitality-map-header-meta"><span class="builder-tool-readout" id="hospitality-builder-tool-readout">Wall / obstacle</span><span class="hospitality-map-size" id="hospitality-builder-map-size">12 × 12</span></div></div>
+                            <div class="builder-grid-shell"><div id="hospitality-builder-grid" class="builder-grid" role="grid" aria-label="Hospitality Scenario Builder grid"></div></div>
+                            <div class="builder-legend"><span class="legend-item"><span class="legend-obstacle"></span>Wall</span><span class="legend-item"><span class="legend-bay">◇</span>Passing bay</span><span class="legend-item"><span class="legend-station">K</span>Station</span><span class="legend-item"><span class="legend-robot"></span>Agent</span><span class="legend-item"><span class="legend-goal"></span>Target</span></div>
+                        </section>
+                        <aside class="hospitality-builder-properties" aria-label="Hospitality Scenario Builder properties">
+                            <div class="builder-panel-heading"><span class="section-title">Properties</span><span class="builder-panel-kicker">CONFIGURE</span></div>
+                            <div class="hospitality-property-section"><div class="hospitality-property-title">Grid dimensions</div><div class="builder-dimension-fields"><label for="hospitality-builder-width">Width</label><input id="hospitality-builder-width" type="number" min="4" max="30" value="12"><label for="hospitality-builder-height">Height</label><input id="hospitality-builder-height" type="number" min="4" max="30" value="12"></div><button class="btn btn-primary builder-action" id="hospitality-builder-apply-grid" type="button">Apply grid</button></div>
+                            <div class="hospitality-property-section"><div class="hospitality-property-title">Station configuration</div><label for="hospitality-builder-station-kind">Station kind</label><select id="hospitality-builder-station-kind" class="scenario-select"><option value="kitchen">Kitchen</option><option value="bar">Bar</option><option value="dish">Dish</option><option value="linen">Linen</option><option value="desk">Desk</option><option value="elevator">Elevator</option></select><div class="hospitality-inline-fields"><label for="hospitality-builder-capacity">Capacity<input id="hospitality-builder-capacity" type="number" min="1" max="6" value="1"></label><label for="hospitality-builder-dwell">Dwell steps<input id="hospitality-builder-dwell" type="number" min="1" max="100" value="1"></label></div></div>
+                            <div class="hospitality-property-section"><div class="hospitality-property-title">Agent configuration</div><label for="hospitality-builder-role">Agent role</label><select id="hospitality-builder-role" class="scenario-select"><option>Server</option><option>Runner</option><option>Busser</option><option>Lead Server</option><option>Room Service</option><option>Housekeeping</option><option>Concierge</option><option>Porter</option></select></div>
+                            <div class="hospitality-property-section"><div class="hospitality-property-title">Initial request</div><label for="hospitality-builder-request-target">Target</label><select id="hospitality-builder-request-target" class="scenario-select"></select><label for="hospitality-builder-request-station">Station</label><select id="hospitality-builder-request-station" class="scenario-select"></select><div class="hospitality-inline-fields"><label for="hospitality-builder-request-priority">Priority<select id="hospitality-builder-request-priority" class="scenario-select"><option value="1">VIP / P1</option><option value="2" selected>Standard / P2</option><option value="3">Low / P3</option></select></label><label for="hospitality-builder-request-created">Creation step<input id="hospitality-builder-request-created" type="number" min="0" max="2000" value="0"></label></div><button class="btn-action hospitality-add-request" id="hospitality-builder-add-request" type="button">Add request</button></div>
+                            <div class="hospitality-validation-card"><div class="hospitality-property-title">Validation status</div><p class="builder-validation" id="hospitality-builder-validation" role="status" aria-live="polite"></p><p class="builder-feedback" id="hospitality-builder-feedback" role="status" aria-live="polite"></p></div>
+                        </aside>
                     </div>
+                    <div class="builder-information hospitality-builder-overview"><div class="builder-info-section"><div class="builder-overview-heading"><span class="section-title">Scenario overview</span><span class="builder-panel-kicker">LIVE COUNTS</span></div><dl><div><dt>Grid dimensions</dt><dd id="hospitality-builder-dimensions">12 × 12</dd></div><div><dt>Walls</dt><dd id="hospitality-builder-obstacle-count">0</dd></div><div><dt>Passing bays</dt><dd id="hospitality-builder-passing-bay-count">0</dd></div><div><dt>Stations</dt><dd id="hospitality-builder-station-count">0</dd></div><div><dt>Agents</dt><dd id="hospitality-builder-agent-count">0</dd></div><div><dt>Requests</dt><dd id="hospitality-builder-request-count">0</dd></div></dl></div></div>
                 </section>
             </main>
         </main>

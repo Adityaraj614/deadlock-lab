@@ -415,6 +415,54 @@ export function getHospitalityMetrics() {
     return apiFetch('/api/hospitality/metrics');
 }
 
+export function getHospitalityExperimentOptions() {
+    return apiFetch('/api/hospitality/experiments/options');
+}
+
+export function startHospitalityExperiment(config) {
+    return apiFetch('/api/hospitality/experiments/start', { method: 'POST', body: JSON.stringify(config) });
+}
+
+export function getHospitalityExperimentStatus(experimentId) {
+    return apiFetch(`/api/hospitality/experiments/status/${encodeURIComponent(experimentId)}`);
+}
+
+export function listHospitalityExperiments() {
+    return apiFetch('/api/hospitality/experiments');
+}
+
+export function getHospitalityExperiment(experimentId) {
+    return apiFetch(`/api/hospitality/experiments/${encodeURIComponent(experimentId)}`);
+}
+
+export function deleteHospitalityExperiment(experimentId) {
+    return apiFetch(`/api/hospitality/experiments/${encodeURIComponent(experimentId)}`, { method: 'DELETE' });
+}
+
+export function listHospitalityCustomScenarios() {
+    return apiFetch('/api/hospitality/custom-scenarios');
+}
+
+export function getHospitalityCustomScenario(name) {
+    return apiFetch(`/api/hospitality/custom-scenarios/${encodeURIComponent(name)}`);
+}
+
+export function createHospitalityCustomScenario(name, scenario) {
+    return apiFetch('/api/hospitality/custom-scenarios', { method: 'POST', body: JSON.stringify({ name, scenario }) });
+}
+
+export function updateHospitalityCustomScenario(name, scenario) {
+    return apiFetch(`/api/hospitality/custom-scenarios/${encodeURIComponent(name)}`, { method: 'PUT', body: JSON.stringify(scenario) });
+}
+
+export function duplicateHospitalityCustomScenario(name, newName) {
+    return apiFetch(`/api/hospitality/custom-scenarios/${encodeURIComponent(name)}/duplicate`, { method: 'POST', body: JSON.stringify({ name: newName }) });
+}
+
+export function deleteHospitalityCustomScenario(name) {
+    return apiFetch(`/api/hospitality/custom-scenarios/${encodeURIComponent(name)}`, { method: 'DELETE' });
+}
+
 /** --- Utility --- */
 
 /**

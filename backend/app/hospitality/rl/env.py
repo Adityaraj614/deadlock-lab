@@ -75,6 +75,7 @@ class HospitalityRLEnv(gym.Env):
         fast_forward_gamma: float = 0.99,
         reward_weights: Optional[RewardWeights] = None,
         custom_state: Optional[HospitalityState] = None,
+        injection_schedule: Optional[list[ScheduledInjection]] = None,
         seed: Optional[int] = None,
         render_mode: Optional[str] = None,
     ) -> None:
@@ -86,6 +87,7 @@ class HospitalityRLEnv(gym.Env):
         self.randomize_demand = randomize_demand
         self.fast_forward_gamma = fast_forward_gamma
         self._custom_state = custom_state.model_copy(deep=True) if custom_state is not None else None
+        self._injection_schedule_override = list(injection_schedule) if injection_schedule else None
         self.render_mode = render_mode
         self._seed_value = 0 if seed is None else int(seed)
         self._rng = np.random.default_rng(seed)
@@ -305,7 +307,15 @@ class HospitalityRLEnv(gym.Env):
 
         self._micro_step = 0
         self._injected_count = 0
-        self._pending_injections = self._build_injection_schedule(self.engine.state)
+        self._pending_injections = [
+            ScheduledInjection(
+                trigger_step=item.trigger_step,
+                target_id=item.target_id,
+                station_id=item.station_id,
+                priority=item.priority,
+            )
+            for item in (self._injection_schedule_override or self._build_injection_schedule(self.engine.state))
+        ]
         self._episode_reward = 0.0
         self._assignments_made = 0
         self._defer_count = 0
