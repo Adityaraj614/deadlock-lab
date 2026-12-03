@@ -22,9 +22,9 @@
                 <h1 class="page-title">Hospitality Lab</h1>
             </div>
             <div class="navbar-right">
-                <span class="api-status-indicator" title="Interactive local prototype engine">
-                    <span class="status-dot connected" id="engine-status-dot"></span>
-                    <span class="status-text" id="engine-status-text">Local Prototype</span>
+                <span class="api-status-indicator" title="FastAPI backend connection status">
+                    <span class="status-dot disconnected" id="engine-status-dot"></span>
+                    <span class="status-text" id="engine-status-text">Disconnected</span>
                 </span>
             </div>
         </header>
@@ -103,7 +103,8 @@
                                 <span class="legend-chip"><span class="legend-swatch" style="background:#3f3a36;"></span>Wall / Counter</span>
                                 <span class="legend-chip"><span class="legend-swatch" style="background:#5a4634;"></span>Table / Room</span>
                                 <span class="legend-chip"><span class="legend-swatch" style="background:#7e22ce;"></span>Shared Station (K/B/D/E/L/F)</span>
-                                <span class="legend-chip"><span class="legend-swatch" style="background:#1e3a4c;"></span>Service Target</span>
+                                <span class="legend-chip"><span class="legend-swatch" style="background:#142a38;border-color:#38bdf8;"></span>Service Target</span>
+                                <span class="legend-chip"><span class="legend-swatch" style="background:#122923;border-color:#34d399;"></span>Passing Bay</span>
                                 <span class="legend-chip"><span class="legend-swatch circle" style="background:#38bdf8;"></span>To Station</span>
                                 <span class="legend-chip"><span class="legend-swatch circle" style="background:#d4ad62;"></span>Delivering</span>
                                 <span class="legend-chip"><span class="legend-swatch circle" style="background:#c084fc;"></span>At Station</span>
@@ -119,11 +120,13 @@
                                     <span class="ops-card-title">Customer Requests</span>
                                     <span class="ops-count" id="requests-summary">0 / 0 done</span>
                                 </div>
-                                <div class="request-quick-form">
+                                <div class="request-quick-form" style="grid-template-columns: 1fr 1fr;">
                                     <select id="new-request-target" aria-label="Select target table or room"></select>
+                                    <select id="new-request-station" aria-label="Select resource station"></select>
                                     <select id="new-request-priority" aria-label="Select request priority">
                                         <option value="1">VIP (P1)</option>
                                         <option value="2" selected>Standard (P2)</option>
+                                        <option value="3">Low (P3)</option>
                                     </select>
                                     <button class="btn-mini" id="add-request-btn" type="button">+ Add</button>
                                 </div>
@@ -150,16 +153,21 @@
                         </aside>
                     </div>
 
+                    <div class="hospitality-map-summary" id="simulation-narration" style="margin-bottom: 0.75rem;" role="status" aria-live="polite">
+                        Connecting to FastAPI backend…
+                    </div>
+
                     <!-- Simulation Controls -->
                     <div class="controls-section">
                         <div class="section-title">Simulation Controls</div>
                         <div class="action-btns">
                             <button class="btn-action" id="load-map">Load Map</button>
-                            <button class="btn-action" id="run-simulation">Run</button>
-                            <button class="btn-action" id="step-simulation">Step</button>
+                            <button class="btn-action" id="run-simulation" disabled>Run</button>
+                            <button class="btn-action" id="step-simulation" disabled>Step</button>
                             <button class="btn-action" id="pause-simulation" disabled>Pause</button>
                             <button class="btn-action" id="resume-simulation" disabled>Resume</button>
-                            <button class="btn-action" id="reset-simulation">Reset</button>
+                            <button class="btn-action" id="replay-simulation" disabled>Playback</button>
+                            <button class="btn-action" id="reset-simulation" disabled>Reset</button>
                         </div>
                         <div class="speed-control">
                             <span class="label">Speed</span>

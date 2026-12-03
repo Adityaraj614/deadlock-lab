@@ -1,6 +1,17 @@
 import {
+    checkConnection,
+    getHospitalityReplay,
+    injectHospitalityRequest,
+    listHospitalityScenarios,
+    loadHospitalityScenario,
+    pauseHospitalitySimulation,
+    resetHospitalitySimulation,
+    resumeHospitalitySimulation,
+    setHospitalityStrategy,
+    stepHospitalitySimulation,
+} from './api.js';
+import {
     HOSPITALITY_STRATEGIES,
-    HospitalitySimulation,
     runStrategyComparison,
 } from './hospitality_engine.js';
 import { getHospitalityMap } from './hospitality_maps.js';
@@ -34,8 +45,13 @@ const EXPERIMENT_METRICS = [
     { key: 'agent_utilization', label: 'Fleet utilization', direction: 'max', format: v => `${v}%` },
 ];
 
-let simulation = new HospitalitySimulation('bistro_narrow_aisle', 'full', 120);
-let playbackTimer = null;
+let currentState = null;
+let backendConnected = false;
+let isPlaying = false;
+let playbackTimeout = null;
+let replayTimer = null;
+let requestInFlight = false;
+let clearedEventWatermark = -1;
 let experimentHistory = [];
 
 function selectedMapId() {
@@ -52,22 +68,51 @@ function selectedSpeedMs() {
 }
 
 function stopPlayback() {
-    if (playbackTimer !== null) {
-        window.clearInterval(playbackTimer);
-        playbackTimer = null;
+    isPlaying = false;
+    if (playbackTimeout !== null) {
+        window.clearTimeout(playbackTimeout);
+        playbackTimeout = null;
+    }
+    if (replayTimer !== null) {
+        window.clearInterval(replayTimer);
+        replayTimer = null;
+    }
+}
+
+async function scheduleNextPlaybackStep() {
+    if (!isPlaying) return;
+    if (requestInFlight) {
+        playbackTimeout = window.setTimeout(scheduleNextPlaybackStep, 40);
+        return;
+    }
+    try {
+        requestInFlight = true;
+        const state = await stepHospitalitySimulation(selectedStrategy());
+        currentState = state;
+        renderState(state);
+        if (['completed', 'max_steps_reached', 'deadlocked', 'paused'].includes(state.status)) {
+            stopPlayback();
+            updateControlButtons(state);
+            return;
+        }
+    } catch (error) {
+        stopPlayback();
+        appendLocalEvent(`Simulation error: ${error.message}`, 'deadlock');
+        updateControlButtons(currentState);
+        return;
+    } finally {
+        requestInFlight = false;
+    }
+    if (isPlaying) {
+        playbackTimeout = window.setTimeout(scheduleNextPlaybackStep, selectedSpeedMs());
     }
 }
 
 function startPlayback() {
     stopPlayback();
-    playbackTimer = window.setInterval(() => {
-        const state = simulation.step();
-        renderState(state);
-        if (['completed', 'max_steps_reached', 'deadlocked', 'paused'].includes(state.status)) {
-            stopPlayback();
-            updateControlButtons(state);
-        }
-    }, selectedSpeedMs());
+    isPlaying = true;
+    updateControlButtons(currentState);
+    playbackTimeout = window.setTimeout(scheduleNextPlaybackStep, 20);
 }
 
 function showView(view) {
@@ -84,24 +129,92 @@ function showView(view) {
     });
 }
 
-function populateRequestTargets(state) {
-    const select = document.getElementById('new-request-target');
-    if (!select) return;
-    const prev = select.value;
-    select.replaceChildren(
-        ...(state.targets || []).map(target => {
-            const option = document.createElement('option');
-            option.value = target.id;
-            option.textContent = target.label;
-            return option;
-        })
-    );
-    if (state.targets?.some(t => t.id === prev)) {
-        select.value = prev;
+function populateRequestFormOptions(state) {
+    const targetSelect = document.getElementById('new-request-target');
+    if (targetSelect) {
+        const prevTarget = targetSelect.value;
+        targetSelect.replaceChildren(
+            ...(state.targets || []).map(target => {
+                const option = document.createElement('option');
+                option.value = target.id;
+                option.textContent = target.label;
+                return option;
+            })
+        );
+        if (state.targets?.some(t => t.id === prevTarget)) {
+            targetSelect.value = prevTarget;
+        }
+    }
+
+    const stationSelect = document.getElementById('new-request-station');
+    if (stationSelect) {
+        const prevStation = stationSelect.value;
+        stationSelect.replaceChildren(
+            ...(state.stations || []).map(station => {
+                const option = document.createElement('option');
+                option.value = station.id;
+                option.textContent = `[${station.code}] ${station.name}`;
+                return option;
+            })
+        );
+        if (state.stations?.some(s => s.id === prevStation)) {
+            stationSelect.value = prevStation;
+        }
     }
 }
 
+function populateMapDropdowns(scenarios) {
+    if (!Array.isArray(scenarios) || !scenarios.length) return;
+    const restaurant = scenarios.filter(s => s.facility_type === 'restaurant');
+    const hotel = scenarios.filter(s => s.facility_type === 'hotel');
+
+    const mapSelect = document.getElementById('map-select');
+    if (mapSelect) {
+        const prev = mapSelect.value;
+        const groups = [];
+        if (restaurant.length) {
+            const grp = document.createElement('optgroup');
+            grp.label = 'Restaurant Operations (Priority 1)';
+            restaurant.forEach(s => {
+                const opt = document.createElement('option');
+                opt.value = s.id;
+                opt.textContent = `${s.name} (${s.grid_width}×${s.grid_height})`;
+                grp.appendChild(opt);
+            });
+            groups.push(grp);
+        }
+        if (hotel.length) {
+            const grp = document.createElement('optgroup');
+            grp.label = 'Hotel Operations (Priority 2)';
+            hotel.forEach(s => {
+                const opt = document.createElement('option');
+                opt.value = s.id;
+                opt.textContent = `${s.name} (${s.grid_width}×${s.grid_height})`;
+                grp.appendChild(opt);
+            });
+            groups.push(grp);
+        }
+        if (groups.length) {
+            mapSelect.replaceChildren(...groups);
+            if (scenarios.some(s => s.id === prev)) {
+                mapSelect.value = prev;
+            }
+        }
+    }
+}
+
+function appendLocalEvent(message, kind = 'info') {
+    const body = document.getElementById('event-log-body');
+    if (!body) return;
+    const step = currentState?.current_step ?? 0;
+    const item = document.createElement('div');
+    item.className = `event-item event-${kind}`;
+    item.textContent = `[Step ${step}] ${message}`;
+    body.prepend(item);
+}
+
 function renderState(state) {
+    if (!state) return;
     renderCanvas(state);
     renderHeaderMeta(state);
     renderOperationsPanels(state);
@@ -126,13 +239,46 @@ function renderHeaderMeta(state) {
 
     const simState = document.getElementById('simulation-state');
     if (simState) {
-        simState.textContent = `${state.status.replaceAll('_', ' ')} · Step ${state.current_step}`;
+        simState.textContent = `${String(state.status || 'ready').replaceAll('_', ' ')} · Step ${state.current_step}`;
     }
 
     const summary = document.getElementById('map-summary');
     if (summary) {
         summary.textContent = state.description || '';
     }
+
+    const narration = document.getElementById('simulation-narration');
+    if (narration) {
+        if (state.narration) {
+            narration.textContent = state.narration;
+        } else if (state.yield_action?.reason) {
+            narration.textContent = `${state.yield_action.agent_id}: ${state.yield_action.reason}`;
+        } else {
+            narration.textContent = `${state.map_name} · ${state.strategy.toUpperCase()} coordination · Step ${state.current_step}/${state.max_steps}`;
+        }
+    }
+}
+
+function drawArrow(ctx, fromX, fromY, toX, toY, color, dashed = false) {
+    const headLen = 7;
+    const angle = Math.atan2(toY - fromY, toX - fromX);
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = 2.2;
+    if (dashed) ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(fromX, fromY);
+    ctx.lineTo(toX, toY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.moveTo(toX, toY);
+    ctx.lineTo(toX - headLen * Math.cos(angle - Math.PI / 6), toY - headLen * Math.sin(angle - Math.PI / 6));
+    ctx.lineTo(toX - headLen * Math.cos(angle + Math.PI / 6), toY - headLen * Math.sin(angle + Math.PI / 6));
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
 }
 
 function renderCanvas(state) {
@@ -172,6 +318,25 @@ function renderCanvas(state) {
         ctx.lineTo(canvas.width, y * cell);
         ctx.stroke();
     }
+
+    // Passing Bays (alcoves for corridor yielding)
+    (state.passing_bays || []).forEach(bay => {
+        const pad = cell * 0.12;
+        const size = cell - pad * 2;
+        ctx.save();
+        ctx.fillStyle = '#122923';
+        ctx.fillRect(bay.x * cell + pad, bay.y * cell + pad, size, size);
+        ctx.strokeStyle = '#34d399';
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([3, 2]);
+        ctx.strokeRect(bay.x * cell + pad, bay.y * cell + pad, size, size);
+        ctx.fillStyle = '#6ee7b7';
+        ctx.font = `600 ${Math.max(8, Math.floor(cell * 0.2))}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText((bay.label || 'BAY').slice(0, 4), bay.x * cell + cell / 2, bay.y * cell + cell / 2);
+        ctx.restore();
+    });
 
     // Service Targets (Table / Room access pads)
     (state.targets || []).forEach(target => {
@@ -226,11 +391,12 @@ function renderCanvas(state) {
 
     // Shared Resource Stations
     (state.stations || []).forEach(station => {
+        const activeIds = station.active_agent_ids || [];
         const pad = cell * 0.1;
         const size = cell - pad * 2;
         const x = station.x * cell + pad;
         const y = station.y * cell + pad;
-        const busy = station.activeAgentIds.length >= station.capacity;
+        const busy = activeIds.length >= station.capacity;
 
         ctx.fillStyle = busy ? '#581c87' : '#3b1c5a';
         ctx.fillRect(x, y, size, size);
@@ -246,24 +412,53 @@ function renderCanvas(state) {
 
         ctx.fillStyle = '#e9d5ff';
         ctx.font = `600 ${Math.max(8, Math.floor(cell * 0.2))}px sans-serif`;
-        ctx.fillText(`${station.activeAgentIds.length}/${station.capacity}`, station.x * cell + cell / 2, station.y * cell + cell * 0.78);
+        ctx.fillText(`${activeIds.length}/${station.capacity}`, station.x * cell + cell / 2, station.y * cell + cell * 0.78);
     });
 
     // Planned paths (subtle dashed lines)
     (state.agents || []).forEach(agent => {
-        if (!agent.plannedPath || !agent.plannedPath.length) return;
+        const planned = agent.planned_path || [];
+        if (!planned.length) return;
         ctx.save();
         ctx.strokeStyle = agent.phase === 'to_target' ? 'rgba(212, 173, 98, 0.42)' : 'rgba(56, 189, 248, 0.38)';
         ctx.lineWidth = 2;
         ctx.setLineDash([4, 4]);
         ctx.beginPath();
         ctx.moveTo(agent.x * cell + cell / 2, agent.y * cell + cell / 2);
-        agent.plannedPath.forEach(pt => {
+        planned.forEach(pt => {
             ctx.lineTo(pt.x * cell + cell / 2, pt.y * cell + cell / 2);
         });
         ctx.stroke();
         ctx.restore();
     });
+
+    // Wait-for edges (deadlock / blocking dependency visualization)
+    (state.wait_for_edges || []).forEach(edge => {
+        if (!edge.from_pos || !edge.to_pos) return;
+        drawArrow(
+            ctx,
+            edge.from_pos.x * cell + cell / 2,
+            edge.from_pos.y * cell + cell / 2,
+            edge.to_pos.x * cell + cell / 2,
+            edge.to_pos.y * cell + cell / 2,
+            'rgba(248, 113, 113, 0.85)',
+            false
+        );
+    });
+
+    // Yield action vector (recovery / polite yield)
+    if (state.yield_action?.from_pos && state.yield_action?.to_pos) {
+        const yAct = state.yield_action;
+        drawArrow(
+            ctx,
+            yAct.from_pos.x * cell + cell / 2,
+            yAct.from_pos.y * cell + cell / 2,
+            yAct.to_pos.x * cell + cell / 2,
+            yAct.to_pos.y * cell + cell / 2,
+            '#fbbf24',
+            true
+        );
+    }
 
     // Service Agents
     (state.agents || []).forEach(agent => {
@@ -296,7 +491,7 @@ function renderCanvas(state) {
         ctx.fillText(agent.id, cx, cy);
 
         // Carrying badge
-        if (agent.carryingLabel) {
+        if (agent.carrying_label) {
             ctx.beginPath();
             ctx.fillStyle = '#fef08a';
             ctx.arc(cx + radius * 0.72, cy - radius * 0.72, Math.max(3.5, cell * 0.1), 0, Math.PI * 2);
@@ -306,24 +501,28 @@ function renderCanvas(state) {
 }
 
 function renderOperationsPanels(state) {
+    const requests = state.requests || [];
+    const stations = state.stations || [];
+    const agents = state.agents || [];
+
     const reqSummary = document.getElementById('requests-summary');
-    const completedCount = (state.requests || []).filter(r => r.status === 'completed').length;
-    if (reqSummary) reqSummary.textContent = `${completedCount} / ${state.requests.length} done`;
+    const completedCount = requests.filter(r => r.status === 'completed').length;
+    if (reqSummary) reqSummary.textContent = `${completedCount} / ${requests.length} done`;
 
     const reqList = document.getElementById('requests-list');
     if (reqList) {
-        reqList.innerHTML = (state.requests || [])
+        reqList.innerHTML = requests
             .slice()
-            .sort((a, b) => (a.status === 'completed') - (b.status === 'completed') || a.priority - b.priority)
+            .sort((a, b) => (a.status === 'completed') - (b.status === 'completed') || (a.effective_priority ?? a.priority) - (b.effective_priority ?? b.priority))
             .map(req => {
-                const station = state.stations.find(s => s.id === req.stationId);
+                const station = stations.find(s => s.id === req.station_id);
                 return `<div class="ops-item">
                     <div class="ops-item-top">
                         <span class="ops-item-title">${req.id} · ${req.label}</span>
                         <span class="ops-pill ${req.status}">${req.status.replace('_', ' ')}</span>
                     </div>
                     <div class="ops-item-meta">
-                        <span>${station ? station.code : req.stationId} → ${req.targetId} · ${req.assignedAgentId || 'Unassigned'}</span>
+                        <span>${station ? station.code : req.station_id} → ${req.target_id} · ${req.assigned_agent_id || 'Unassigned'}</span>
                         <span class="ops-pill ${req.priority === 1 ? 'vip' : ''}">P${req.priority}</span>
                     </div>
                 </div>`;
@@ -332,22 +531,24 @@ function renderOperationsPanels(state) {
     }
 
     const stationsSummary = document.getElementById('stations-summary');
-    if (stationsSummary) stationsSummary.textContent = `${state.stations.length} stations`;
+    if (stationsSummary) stationsSummary.textContent = `${stations.length} stations`;
 
     const stationsList = document.getElementById('stations-list');
     if (stationsList) {
-        stationsList.innerHTML = (state.stations || [])
+        stationsList.innerHTML = stations
             .map(station => {
-                const activeText = station.activeAgentIds.length ? station.activeAgentIds.join(', ') : 'Available';
-                const queueText = station.queueAgentIds.length ? ` · Queue: ${station.queueAgentIds.join(', ')}` : '';
+                const activeIds = station.active_agent_ids || [];
+                const queueIds = station.queue_agent_ids || [];
+                const activeText = activeIds.length ? activeIds.join(', ') : 'Available';
+                const queueText = queueIds.length ? ` · Queue: ${queueIds.join(', ')}` : '';
                 return `<div class="ops-item">
                     <div class="ops-item-top">
                         <span class="ops-item-title">[${station.code}] ${station.name}</span>
-                        <span class="ops-pill ${station.activeAgentIds.length >= station.capacity ? 'waiting' : 'completed'}">${station.activeAgentIds.length}/${station.capacity}</span>
+                        <span class="ops-pill ${activeIds.length >= station.capacity ? 'waiting' : 'completed'}">${activeIds.length}/${station.capacity}</span>
                     </div>
                     <div class="ops-item-meta">
                         <span>Active: ${activeText}${queueText}</span>
-                        <span>Served: ${station.totalServed}</span>
+                        <span>Served: ${station.total_served ?? 0}</span>
                     </div>
                 </div>`;
             })
@@ -355,15 +556,15 @@ function renderOperationsPanels(state) {
     }
 
     const agentsSummary = document.getElementById('agents-summary');
-    const activeAgents = (state.agents || []).filter(a => a.phase !== 'idle').length;
-    if (agentsSummary) agentsSummary.textContent = `${activeAgents}/${state.agents.length} busy`;
+    const activeAgents = agents.filter(a => a.phase !== 'idle').length;
+    if (agentsSummary) agentsSummary.textContent = `${activeAgents}/${agents.length} busy`;
 
     const agentsList = document.getElementById('agents-list');
     if (agentsList) {
-        agentsList.innerHTML = (state.agents || [])
+        agentsList.innerHTML = agents
             .map(agent => {
-                const taskCopy = agent.assignedRequestId
-                    ? `${agent.assignedRequestId} (${agent.phase.replace('_', ' ')})`
+                const taskCopy = agent.assigned_request_id
+                    ? `${agent.assigned_request_id} (${agent.phase.replace('_', ' ')})`
                     : 'Idle / Staging';
                 return `<div class="ops-item ${agent.status === 'deadlocked' ? 'is-deadlocked' : ''}">
                     <div class="ops-item-top">
@@ -403,44 +604,194 @@ function renderMetrics(metrics) {
 function renderEvents(events) {
     const body = document.getElementById('event-log-body');
     if (!body) return;
-    if (!events.length) {
+    const visible = (events || []).filter(ev => ev.step > clearedEventWatermark);
+    if (!visible.length) {
         body.innerHTML = '<span>No events yet.</span>';
         return;
     }
-    body.innerHTML = events
+    body.innerHTML = visible
+        .slice(0, 18)
         .map(event => `<div class="event-item event-${event.kind}">[Step ${event.step}] ${event.message}</div>`)
         .join('');
 }
 
 function updateControlButtons(state) {
-    const terminal = ['completed', 'max_steps_reached', 'deadlocked'].includes(state.status);
-    const isPlaying = playbackTimer !== null;
-    const isPaused = state.status === 'paused';
+    const loaded = Boolean(state) && backendConnected;
+    const terminal = state ? ['completed', 'max_steps_reached', 'deadlocked'].includes(state.status) : false;
+    const isPaused = state?.status === 'paused';
+    const isReplaying = replayTimer !== null;
 
+    const loadBtn = document.getElementById('load-map');
     const runBtn = document.getElementById('run-simulation');
     const stepBtn = document.getElementById('step-simulation');
     const pauseBtn = document.getElementById('pause-simulation');
     const resumeBtn = document.getElementById('resume-simulation');
+    const replayBtn = document.getElementById('replay-simulation');
+    const resetBtn = document.getElementById('reset-simulation');
+    const addBtn = document.getElementById('add-request-btn');
 
-    if (runBtn) runBtn.disabled = isPlaying || terminal || isPaused;
-    if (stepBtn) stepBtn.disabled = isPlaying || terminal;
-    if (pauseBtn) pauseBtn.disabled = !isPlaying;
-    if (resumeBtn) resumeBtn.disabled = isPlaying || !isPaused || terminal;
+    if (loadBtn) loadBtn.disabled = !backendConnected;
+    if (runBtn) runBtn.disabled = !loaded || isPlaying || isReplaying || terminal || isPaused;
+    if (stepBtn) stepBtn.disabled = !loaded || isPlaying || isReplaying || terminal || isPaused;
+    if (pauseBtn) pauseBtn.disabled = !loaded || !isPlaying;
+    if (resumeBtn) resumeBtn.disabled = !loaded || isPlaying || isReplaying || !isPaused || terminal;
+    if (replayBtn) replayBtn.disabled = !loaded || isPlaying || isReplaying || (state?.current_step ?? 0) < 1;
+    if (resetBtn) resetBtn.disabled = !loaded || isReplaying;
+    if (addBtn) addBtn.disabled = !loaded;
 }
 
-function handleLoadMap() {
+async function checkBackendStatus() {
+    const wasConnected = backendConnected;
+    backendConnected = await checkConnection();
+    const dot = document.getElementById('engine-status-dot');
+    const text = document.getElementById('engine-status-text');
+    if (dot) dot.className = `status-dot ${backendConnected ? 'connected' : 'disconnected'}`;
+    if (text) text.textContent = backendConnected ? 'Connected' : 'Disconnected';
+
+    if (backendConnected && (!wasConnected || !currentState)) {
+        await initializeFromBackend();
+    } else if (!backendConnected) {
+        updateControlButtons(currentState);
+        if (!currentState) {
+            const narration = document.getElementById('simulation-narration');
+            if (narration) {
+                narration.textContent = 'Backend disconnected — start the FastAPI server to run Hospitality Lab.';
+            }
+        }
+    }
+}
+
+async function initializeFromBackend() {
+    try {
+        const listData = await listHospitalityScenarios();
+        populateMapDropdowns(listData.scenarios || []);
+        if (!currentState) {
+            await handleLoadMap();
+        }
+    } catch (error) {
+        appendLocalEvent(`Backend initialization failed: ${error.message}`, 'deadlock');
+    }
+}
+
+async function handleLoadMap() {
     stopPlayback();
-    const state = simulation.load(selectedMapId(), selectedStrategy(), 120);
-    populateRequestTargets(state);
-    renderState(state);
+    clearedEventWatermark = -1;
+    try {
+        const state = await loadHospitalityScenario(selectedMapId(), selectedStrategy(), 120);
+        currentState = state;
+        populateRequestFormOptions(state);
+        renderState(state);
+    } catch (error) {
+        appendLocalEvent(`Failed to load map: ${error.message}`, 'deadlock');
+        updateControlButtons(currentState);
+    }
 }
 
-function handleAddRequest() {
-    const targetId = document.getElementById('new-request-target')?.value || null;
-    const priority = Number(document.getElementById('new-request-priority')?.value || 2);
-    simulation.injectRequest({ targetId, priority });
-    renderState(simulation.getState());
+async function handleStrategyChange(event) {
+    const strategy = event.target.value;
+    if (!currentState) return;
+    try {
+        const state = await setHospitalityStrategy(strategy);
+        currentState = state;
+        renderState(state);
+    } catch (error) {
+        appendLocalEvent(`Failed to change strategy: ${error.message}`, 'deadlock');
+    }
 }
+
+async function handleStepSimulation() {
+    stopPlayback();
+    if (!currentState) return;
+    try {
+        const state = await stepHospitalitySimulation(selectedStrategy());
+        currentState = state;
+        renderState(state);
+    } catch (error) {
+        appendLocalEvent(`Step failed: ${error.message}`, 'deadlock');
+    }
+}
+
+async function handlePauseSimulation() {
+    stopPlayback();
+    if (!currentState) return;
+    try {
+        const state = await pauseHospitalitySimulation();
+        currentState = state;
+        renderState(state);
+    } catch (error) {
+        appendLocalEvent(`Pause failed: ${error.message}`, 'deadlock');
+    }
+}
+
+async function handleResumeSimulation() {
+    if (!currentState) return;
+    try {
+        const state = await resumeHospitalitySimulation();
+        currentState = state;
+        renderState(state);
+        startPlayback();
+    } catch (error) {
+        appendLocalEvent(`Resume failed: ${error.message}`, 'deadlock');
+    }
+}
+
+async function handleResetSimulation() {
+    stopPlayback();
+    clearedEventWatermark = -1;
+    if (!currentState) {
+        await handleLoadMap();
+        return;
+    }
+    try {
+        const state = await resetHospitalitySimulation();
+        currentState = state;
+        populateRequestFormOptions(state);
+        renderState(state);
+    } catch (error) {
+        appendLocalEvent(`Reset failed: ${error.message}`, 'deadlock');
+    }
+}
+
+async function handleReplaySimulation() {
+    stopPlayback();
+    try {
+        const data = await getHospitalityReplay();
+        const snapshots = data.snapshots || [];
+        if (!snapshots.length) return;
+        let idx = 0;
+        renderState(snapshots[0]);
+        replayTimer = window.setInterval(() => {
+            idx += 1;
+            if (idx >= snapshots.length) {
+                window.clearInterval(replayTimer);
+                replayTimer = null;
+                updateControlButtons(currentState);
+                appendLocalEvent(`Playback finished (${snapshots.length - 1} steps)`, 'success');
+                return;
+            }
+            renderState(snapshots[idx]);
+        }, selectedSpeedMs());
+        updateControlButtons(currentState);
+    } catch (error) {
+        appendLocalEvent(`Replay failed: ${error.message}`, 'deadlock');
+    }
+}
+
+async function handleAddRequest() {
+    if (!currentState) return;
+    const targetId = document.getElementById('new-request-target')?.value || null;
+    const stationId = document.getElementById('new-request-station')?.value || null;
+    const priority = Number(document.getElementById('new-request-priority')?.value || 2);
+    try {
+        const state = await injectHospitalityRequest({ targetId, stationId, priority });
+        currentState = state;
+        renderState(state);
+    } catch (error) {
+        appendLocalEvent(`Unable to inject request: ${error.message}`, 'deadlock');
+    }
+}
+
+// --- Experiments View (retained intact for Stage 2) ---
 
 function handleRunComparison() {
     const mapId = document.getElementById('experiment-scenario')?.value || 'bistro_narrow_aisle';
@@ -569,54 +920,33 @@ document.addEventListener('DOMContentLoaded', () => {
 
     document.getElementById('map-select')?.addEventListener('change', handleLoadMap);
     document.getElementById('load-map')?.addEventListener('click', handleLoadMap);
-
-    document.getElementById('strategy-select')?.addEventListener('change', event => {
-        simulation.setStrategy(event.target.value);
-        simulation.logEvent(`Switched coordination strategy to ${event.target.value.toUpperCase()}`);
-        renderState(simulation.getState());
-    });
+    document.getElementById('strategy-select')?.addEventListener('change', handleStrategyChange);
 
     document.getElementById('run-simulation')?.addEventListener('click', () => {
+        if (!currentState) return;
         startPlayback();
-        updateControlButtons(simulation.getState());
     });
-
-    document.getElementById('step-simulation')?.addEventListener('click', () => {
-        stopPlayback();
-        renderState(simulation.step());
-    });
-
-    document.getElementById('pause-simulation')?.addEventListener('click', () => {
-        stopPlayback();
-        renderState(simulation.pause());
-    });
-
-    document.getElementById('resume-simulation')?.addEventListener('click', () => {
-        simulation.resume();
-        startPlayback();
-        updateControlButtons(simulation.getState());
-    });
-
-    document.getElementById('reset-simulation')?.addEventListener('click', () => {
-        stopPlayback();
-        const state = simulation.reset();
-        populateRequestTargets(state);
-        renderState(state);
-    });
+    document.getElementById('step-simulation')?.addEventListener('click', handleStepSimulation);
+    document.getElementById('pause-simulation')?.addEventListener('click', handlePauseSimulation);
+    document.getElementById('resume-simulation')?.addEventListener('click', handleResumeSimulation);
+    document.getElementById('replay-simulation')?.addEventListener('click', handleReplaySimulation);
+    document.getElementById('reset-simulation')?.addEventListener('click', handleResetSimulation);
 
     document.getElementById('speed-select')?.addEventListener('change', () => {
-        if (playbackTimer !== null) startPlayback();
+        if (isPlaying) {
+            startPlayback();
+        }
     });
 
     document.getElementById('add-request-btn')?.addEventListener('click', handleAddRequest);
     document.getElementById('clear-events')?.addEventListener('click', () => {
-        simulation.events = [];
+        clearedEventWatermark = currentState?.current_step ?? 0;
         renderEvents([]);
     });
 
     document.getElementById('run-comparison')?.addEventListener('click', handleRunComparison);
 
-    const initial = simulation.getState();
-    populateRequestTargets(initial);
-    renderState(initial);
+    updateControlButtons(null);
+    checkBackendStatus();
+    window.setInterval(checkBackendStatus, 5000);
 });
