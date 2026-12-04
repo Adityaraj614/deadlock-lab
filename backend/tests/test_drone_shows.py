@@ -59,3 +59,13 @@ def test_drone_show_handles_null_description_and_invalid_formation_fields(tmp_pa
     bad_scale = sequence()
     bad_scale["formations"][0]["scale"] = 0
     assert client.post("/api/drone-shows", json={"name": "BadScale", "show": bad_scale}).status_code == 400
+
+
+def test_drone_show_accepts_new_studio_formation_types(tmp_path, monkeypatch):
+    monkeypatch.setattr(api_main, "_DRONE_SHOWS_PATH", tmp_path / "shows.json")
+    client = TestClient(app)
+    for formation_type in ("layered-rings", "double-helix", "torus", "starburst", "galaxy-spiral", "wave-ribbon"):
+        payload = sequence()
+        payload["formations"][0]["type"] = formation_type
+        response = client.post("/api/drone-shows", json={"name": formation_type, "show": payload})
+        assert response.status_code == 200, formation_type

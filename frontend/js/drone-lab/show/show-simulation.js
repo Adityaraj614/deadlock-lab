@@ -8,7 +8,7 @@ export class ShowSimulation {
         this.scene = scene;
         this.reference = new THREE.Group();
         this.reference.name = 'choreography-reference';
-        this.grid = new THREE.GridHelper(120, 60, 0x36515a, 0x1b2c32);
+        this.grid = new THREE.GridHelper(120, 60, 0x344056, 0x151b27);
         this.grid.name = 'ground-grid-xz';
         this.grid.position.y = 0;
         this.reference.add(this.grid);

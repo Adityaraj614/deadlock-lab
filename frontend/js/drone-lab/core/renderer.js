@@ -7,7 +7,8 @@ export function createRenderer(container) {
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.domElement.className = 'drone-canvas';
     renderer.domElement.setAttribute('aria-hidden', 'true');
-    container.replaceChildren(renderer.domElement);
+    // Keep viewport overlays (HUD, legend, fallback messaging) in place.
+    container.prepend(renderer.domElement);
 
     const resize = () => {
         const { width, height } = container.getBoundingClientRect();

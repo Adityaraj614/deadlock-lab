@@ -84,7 +84,10 @@ def _save_drone_shows(shows: dict[str, dict]) -> None:
                 pass
 
 
-_DRONE_SHOW_TYPES = {"line", "circle", "grid", "v", "diamond", "arrow", "sphere", "cube", "helix", "pyramid"}
+_DRONE_SHOW_TYPES = {
+    "line", "circle", "grid", "v", "diamond", "arrow", "sphere", "cube", "helix", "pyramid",
+    "layered-rings", "double-helix", "torus", "starburst", "galaxy-spiral", "wave-ribbon",
+}
 
 
 def _is_finite_number(value: Any) -> bool:
