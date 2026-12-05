@@ -74,6 +74,10 @@ function bindInteractions() {
             window.location.href = 'drone-show-designer.html';
             return;
         }
+        if (activeFeatureId === 'missions') {
+            window.location.href = 'mission-fleet-planner.html';
+            return;
+        }
         showToast(`${getFeature(activeFeatureId).name} workspace is ready for the next milestone.`);
     });
     document.querySelector('#create-project-button').addEventListener('click', () => {

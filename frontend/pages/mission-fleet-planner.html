@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Mission &amp; Fleet Planner | Deadlock Lab</title>
+    <link rel="stylesheet" href="../css/global.css">
+    <link rel="stylesheet" href="../css/drone-lab/mission-fleet-planner.css">
+    <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+</head>
+<body class="mission-planner-page">
+<div class="mission-shell">
+    <header class="mission-header">
+        <a class="mission-brand" href="../index.html"><span>Deadlock</span> <strong>Lab</strong></a>
+        <div class="mission-heading"><p>DRONE LAB / AUTONOMOUS OPERATIONS</p><h1>Mission &amp; Fleet Planner</h1><span>Configure a fleet mission, assign search zones and review the operation.</span></div>
+        <nav class="mission-nav" aria-label="Mission workspace pages">
+            <button type="button" data-page="planner" class="is-active" aria-selected="true">Planner</button>
+            <button type="button" data-page="mission" aria-selected="false">Mission</button>
+            <a href="drone-lab.html">← Back</a>
+        </nav>
+    </header>
+    <main id="mission-workspace" class="mission-workspace" data-page="planner">
+        <section class="workspace-page" data-page-panel="planner">
+            <div class="page-intro"><div><p class="eyebrow">01 / PLANNER</p><h2>Prepare autonomous mission</h2><p>Load an environment, configure the fleet and assign the search area.</p></div><div class="draft-status" id="draft-status" role="status">Draft not saved</div></div>
+            <div class="planner-grid">
+                <section class="planner-panel environment-panel"><div class="panel-title"><div><p class="eyebrow">ENVIRONMENT</p><h3>Mission environment</h3></div><label class="compact-file-button">Import JSON<input id="environment-file" type="file" accept="application/json,.json" hidden></label></div><div class="environment-picker"><label>Available environments<select id="environment-select"><option value="">Select an environment</option></select></label><p id="environment-status" class="inline-status">Choose a template or import an Environment Builder JSON file.</p></div><div id="planner-viewport" class="mission-viewport" aria-label="Selected environment preview"><div class="viewport-empty">Select or import an environment to preview it here.</div></div></section>
+                <div class="planner-side">
+                    <section class="planner-panel"><div class="panel-title"><div><p class="eyebrow">MISSION CONFIGURATION</p><h3>Mission brief</h3></div></div><div class="form-grid"><label>Mission name<input id="mission-name" maxlength="100" placeholder="Search operation"></label><label>Mission type<select id="mission-type"><option>Search &amp; Rescue</option><option>Survey</option><option>Inspection</option></select></label><label class="full-width">Description<textarea id="mission-description" rows="2" maxlength="500" placeholder="Operational context"></textarea></label><label class="full-width">Target / search objective<input id="mission-objective" maxlength="200" placeholder="Describe the objective"></label></div></section>
+                    <section class="planner-panel"><div class="panel-title"><div><p class="eyebrow">FLEET CONFIGURATION</p><h3>Assigned drones <span id="fleet-count">3</span>/5</h3></div><button id="add-drone" class="small-action" type="button">+ Add drone</button></div><div id="fleet-list" class="fleet-list"></div></section>
+                    <section class="planner-panel"><div class="panel-title"><div><p class="eyebrow">SEARCH ZONES</p><h3>Zone assignments</h3></div><button id="add-zone" class="small-action" type="button">+ Add zone</button></div><div id="zone-list" class="zone-list"></div><p class="panel-note">Zones are planning assignments only. Autonomous path planning is not available in this milestone.</p></section>
+                </div>
+            </div>
+            <section class="summary-panel"><div><p class="eyebrow">MISSION SUMMARY</p><h3 id="summary-title">No mission configured</h3><p id="summary-copy">Select an environment and configure the fleet to create a mission.</p></div><div class="summary-actions"><button id="save-mission" class="gold-action" type="button">Save Mission</button><button id="open-mission" class="secondary-action" type="button">Open Mission</button></div></section>
+        </section>
+        <section class="workspace-page mission-page" data-page-panel="mission" hidden>
+            <div class="page-intro"><div><p class="eyebrow">02 / MISSION</p><h2>Mission execution</h2><p>Review the saved configuration and monitor execution when an engine is available.</p></div><button id="load-mission" class="gold-action" type="button">Load Mission</button></div>
+            <div id="mission-empty" class="mission-empty"><h3>No saved mission loaded</h3><p>Create and save a mission in Planner first, then use Load Mission.</p></div>
+            <div id="mission-content" hidden><div class="mission-info-row"><div><span>MISSION</span><strong id="loaded-name">—</strong></div><div><span>ENVIRONMENT</span><strong id="loaded-environment">—</strong></div><div><span>FLEET</span><strong id="loaded-fleet">0 drones</strong></div><div><span>STATUS</span><strong id="loaded-status">Configuration loaded</strong></div></div><div id="mission-viewport" class="mission-viewport mission-simulation-viewport"><div class="viewport-empty">Loading configured environment…</div></div><div class="execution-layout"><section class="planner-panel execution-controls"><div class="panel-title"><div><p class="eyebrow">EXECUTION</p><h3>Mission controls</h3></div><span class="disabled-badge">ENGINE UNAVAILABLE</span></div><div class="control-row"><button disabled>Start</button><button disabled>Pause</button><button disabled>Resume</button><button disabled>Reset</button></div><p class="panel-note">Execution is disabled until the autonomous mission engine is implemented. No simulated metrics are shown.</p></section><section class="planner-panel"><div class="panel-title"><div><p class="eyebrow">MISSION STATE</p><h3>Configured operation</h3></div></div><div class="state-grid"><div><span>Progress</span><strong>Unavailable</strong></div><div><span>Target detection</span><strong>Not available</strong></div><div><span>Completion</span><strong>Not available</strong></div></div><div id="mission-drone-status" class="drone-status-list"></div></section></div></div>
+        </section>
+    </main>
+</div>
+<dialog id="mission-dialog"><form method="dialog"><h2>Saved missions</h2><select id="saved-mission-select"><option value="">Select a saved mission</option></select><p id="saved-mission-empty" class="inline-status"></p><div class="dialog-actions"><button value="cancel" class="secondary-action">Cancel</button><button id="confirm-load-mission" value="default" class="gold-action">Load mission</button></div></form></dialog>
+<script type="module" src="../js/drone-lab/mission-fleet-planner.js"></script>
+</body>
+</html>
