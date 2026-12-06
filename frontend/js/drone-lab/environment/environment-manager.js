@@ -1,10 +1,19 @@
 import * as THREE from 'three';
 
+const GROUND_COLORS = {
+    grass: 0x2e452b,
+    concrete: 0x6b7478,
+    asphalt: 0x2d353b,
+    dirt: 0x63503b,
+};
+const GRID_ONLY_COLOR = 0x161f25;
+
 export class EnvironmentManager {
     constructor(scene, options = {}) {
         this.scene = scene;
         this.width = options.width ?? 46;
         this.depth = options.depth ?? 46;
+        this.groundType = options.groundType ?? 'grid-only';
         this.gridVisible = options.gridVisible ?? true;
         this.boundaryVisible = options.boundaryVisible ?? false;
         this.group = new THREE.Group();
@@ -12,24 +21,43 @@ export class EnvironmentManager {
         scene.add(this.group);
         this.buildGround();
         this.buildReferenceMarkers();
+        this.setGroundType(this.groundType);
     }
 
     buildGround() {
         const ground = new THREE.Mesh(
             new THREE.PlaneGeometry(this.width, this.depth),
-            new THREE.MeshStandardMaterial({ color: 0x10191c, metalness: 0.2, roughness: 0.9 }),
+            new THREE.MeshStandardMaterial({
+                color: GROUND_COLORS[this.groundType] ?? GRID_ONLY_COLOR,
+                metalness: 0.06,
+                roughness: 0.94,
+                polygonOffset: true,
+                polygonOffsetFactor: 2,
+                polygonOffsetUnits: 2,
+            }),
         );
         ground.rotation.x = -Math.PI / 2;
+        ground.receiveShadow = true;
+        ground.renderOrder = -2;
         this.group.add(ground);
-        const grid = new THREE.GridHelper(Math.max(this.width, this.depth), 20, 0x35616a, 0x1d3439);
-        grid.position.y = 0.02;
+
+        const maxDim = Math.max(this.width, this.depth);
+        const divisions = Math.max(10, Math.round(maxDim / 10) * 2);
+        const grid = new THREE.GridHelper(maxDim, divisions, 0xd6a84b, 0x3b4d56);
+        grid.scale.set(this.width / maxDim, 1, this.depth / maxDim);
+        grid.position.y = 0.015;
         grid.visible = this.gridVisible;
+        grid.material.transparent = true;
+        grid.material.opacity = 0.55;
+        grid.material.depthWrite = false;
+        grid.renderOrder = -1;
         this.group.add(grid);
+
         this.ground = ground;
         this.grid = grid;
         const boundary = new THREE.LineSegments(
             new THREE.EdgesGeometry(new THREE.BoxGeometry(this.width, 0.12, this.depth)),
-            new THREE.LineBasicMaterial({ color: 0xC6A15B, transparent: true, opacity: 0.75 }),
+            new THREE.LineBasicMaterial({ color: 0xD6A84B, transparent: true, opacity: 0.86 }),
         );
         boundary.position.y = 0.08;
         boundary.visible = this.boundaryVisible;
@@ -38,7 +66,7 @@ export class EnvironmentManager {
     }
 
     buildReferenceMarkers() {
-        const material = new THREE.MeshBasicMaterial({ color: 0xC6A15B, transparent: true, opacity: 0.65 });
+        const material = new THREE.MeshBasicMaterial({ color: 0x79B9C5, transparent: true, opacity: 0.52, depthWrite: false });
         [-8, 8].forEach(x => {
             const marker = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 16), material);
             marker.position.set(x, 0.05, 0);
@@ -66,6 +94,18 @@ export class EnvironmentManager {
             object.removeFromParent();
         });
         this.buildGround();
+        this.setGroundType(this.groundType);
+    }
+
+    setGroundType(type) {
+        this.groundType = type === 'grid-only' || GROUND_COLORS[type] ? type : 'grid-only';
+        const gridOnly = this.groundType === 'grid-only';
+        if (this.ground) {
+            this.ground.visible = !gridOnly;
+            if (!gridOnly && this.ground.material?.color) this.ground.material.color.setHex(GROUND_COLORS[this.groundType]);
+        }
+        this.scene.background?.setHex(gridOnly ? GRID_ONLY_COLOR : 0x111820);
+        if (this.scene.fog) this.scene.fog.color.setHex(gridOnly ? GRID_ONLY_COLOR : 0x111820);
     }
 
     setGridVisible(visible) {

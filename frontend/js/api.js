@@ -245,6 +245,34 @@ export function deleteDroneShow(id) {
     return apiFetch(`/api/drone-shows/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
+/** --- Drone Lab Environment Endpoints --- */
+
+export function listDroneEnvironments() {
+    return apiFetch('/api/drone-environments').then(data => data.environments || []);
+}
+
+export function getDroneEnvironment(id) {
+    return apiFetch(`/api/drone-environments/${encodeURIComponent(id)}`);
+}
+
+export function saveDroneEnvironment(environment) {
+    return apiFetch('/api/drone-environments', {
+        method: 'POST',
+        body: JSON.stringify(environment),
+    });
+}
+
+export function updateDroneEnvironment(id, environment) {
+    return apiFetch(`/api/drone-environments/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        body: JSON.stringify(environment),
+    });
+}
+
+export function deleteDroneEnvironment(id) {
+    return apiFetch(`/api/drone-environments/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
 /** Run all coordination strategies against one scenario. */
 export function runExperimentComparison(scenarioName, maxSteps = 100, includeRl = false, rlModelId = null) {
     const payload = { scenario_name: scenarioName, max_steps: maxSteps, include_rl: includeRl };

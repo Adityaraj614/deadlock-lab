@@ -1,6 +1,8 @@
 const DEFAULTS = {
-    width: 100, depth: 100, maxAltitude: 120,
+    width: 100, depth: 100, maxAltitude: 120, type: 'grid-only',
 };
+
+export const GROUND_TYPES = ['grid-only', 'grass', 'concrete', 'asphalt', 'dirt'];
 
 const DEFAULT_OBJECTS = {
     building: ['Building', 'structure', [12, 12, 12]], warehouse: ['Warehouse', 'structure', [18, 7, 12]],
@@ -23,6 +25,7 @@ const vector = (x = 0, y = 0, z = 0) => ({ x: Number(x), y: Number(y), z: Number
 
 export function createEnvironment(overrides = {}) {
     const ground = { ...DEFAULTS, ...(overrides.ground || {}) };
+    if (!GROUND_TYPES.includes(ground.type)) ground.type = DEFAULTS.type;
     return {
         id: overrides.id || id('environment'), name: overrides.name || 'New Drone Environment', ground,
         boundaryVisible: overrides.boundaryVisible ?? true, gridVisible: overrides.gridVisible ?? true,
@@ -39,7 +42,7 @@ export function createObjectRecord(type, overrides = {}) {
     const dimensions = overrides.dimensions || { width: definition[2][0], height: definition[2][1], depth: definition[2][2] };
     return {
         id: overrides.id || id('object'), name: overrides.name || definition[0], type,
-        category: definition[1], position: { ...vector(0, dimensions.height / 2, 0), ...(overrides.position || {}) },
+        category: overrides.category || definition[1], position: { ...vector(0, dimensions.height / 2, 0), ...(overrides.position || {}) },
         rotation: { ...vector(), ...(overrides.rotation || {}) }, scale: { x: 1, y: 1, z: 1, ...(overrides.scale || {}) },
         dimensions: { ...dimensions }, visible: overrides.visible ?? true, properties: { ...(overrides.properties || {}) },
         ...(overrides.assetId ? { assetId: overrides.assetId, assetPath: overrides.assetPath, assetCategory: overrides.assetCategory || 'road' } : {}),

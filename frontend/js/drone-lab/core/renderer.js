@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 
 export function createRenderer(container) {
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setClearColor(0x0d1518, 1);
+    renderer.setClearColor(0x111820, 1);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.domElement.className = 'drone-canvas';
     renderer.domElement.setAttribute('aria-hidden', 'true');

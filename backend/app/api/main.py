@@ -748,6 +748,7 @@ def get_replay() -> dict:
 # --- Experiment Endpoints ---
 
 from app.experiment import add_experiment_routes
+from app.drone.api.router import router as drone_router
 from app.hospitality.rl.router import router as hospitality_rl_router
 from app.hospitality.experiments.router import router as hospitality_experiments_router
 from app.hospitality.router import router as hospitality_router
@@ -755,6 +756,7 @@ from app.hospitality.custom_router import router as hospitality_custom_router
 from app.rl.router import router as rl_router
 
 add_experiment_routes(app)
+app.include_router(drone_router)
 app.include_router(rl_router)
 app.include_router(hospitality_router)
 app.include_router(hospitality_custom_router)

@@ -1,22 +1,864 @@
-const ROAD_ASSET_ROOT = '../assets/drone-lab/environment/source-packs/kenney-roads/city-kit-roads-original/Models/GLB%20format/';
+import { getNormalizationRule, normalizeDimensions } from './asset-normalization.js';
 
-const MODEL_NAMES = [
-    'bridge-pillar-wide', 'bridge-pillar', 'construction-barrier', 'construction-cone', 'construction-fence', 'construction-light',
-    'dumpster', 'electricity-pole-single', 'electricity-pole-wide', 'electricity-pole', 'electricity-side-single', 'electricity-side-wide',
-    'electricity-side', 'electricity-wires-wide', 'electricity-wires', 'light-curved-cross', 'light-curved-double', 'light-curved',
-    'light-square-cross', 'light-square-double', 'light-square', 'road-bend-barrier', 'road-bend-sidewalk', 'road-bend-square-barrier',
-    'road-bend-square', 'road-bend', 'road-bridge', 'road-crossing', 'road-crossroad-barrier', 'road-crossroad-line', 'road-crossroad-path',
-    'road-crossroad', 'road-curve-barrier', 'road-curve-intersection-barrier', 'road-curve-intersection', 'road-curve-pavement', 'road-curve',
-    'road-driveway-double-barrier', 'road-driveway-double', 'road-driveway-single-barrier', 'road-driveway-single', 'road-end-barrier',
-    'road-end-round-barrier', 'road-end-round', 'road-end', 'road-intersection-barrier', 'road-intersection-line', 'road-intersection-path',
-    'road-intersection', 'road-roundabout-barrier', 'road-roundabout', 'road-side-barrier', 'road-side-entry-barrier', 'road-side-entry',
-    'road-side-exit-barrier', 'road-side-exit', 'road-side', 'road-sign-empty-hanging', 'road-sign-empty', 'road-sign-object-stop',
-    'road-sign-object-street', 'road-sign-object-warning', 'road-sign-stop', 'road-sign-street', 'road-sign-warning', 'road-slant-barrier',
-    'road-slant-curve-barrier', 'road-slant-curve', 'road-slant-flat-curve', 'road-slant-flat-high', 'road-slant-flat', 'road-slant-high-barrier',
-    'road-slant-high', 'road-slant', 'road-split-barrier', 'road-split', 'road-square-barrier', 'road-square', 'road-straight-barrier-end',
-    'road-straight-barrier-half', 'road-straight-barrier', 'road-straight-half', 'road-straight', 'sign-highway-detailed', 'sign-highway-wide',
-    'sign-highway', 'tile-high', 'tile-low', 'tile-slant', 'tile-slantHigh', 'traffic-light-hanging', 'traffic-light-object-hanging',
-    'traffic-light-object-horizontal', 'traffic-light-object-vertical', 'traffic-light',
+const ROAD_ASSET_ROOT = '../assets/drone-lab/environment/source-packs/kenney-roads/city-kit-roads-original/Models/GLB%20format/';
+const ROAD_PREVIEW_ROOT = '../assets/drone-lab/environment/source-packs/kenney-roads/city-kit-roads-original/';
+
+const ROAD_MODEL_SPECS = [
+    {
+        "stem": "bridge-pillar-wide",
+        "rawDimensions": [
+            0.14,
+            0.5,
+            0.14
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "bridge-pillar",
+        "rawDimensions": [
+            0.1,
+            0.5,
+            0.1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "construction-barrier",
+        "rawDimensions": [
+            0.1355,
+            0.13,
+            0.225
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "construction-cone",
+        "rawDimensions": [
+            0.075,
+            0.0938,
+            0.075
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "construction-fence",
+        "rawDimensions": [
+            0.075,
+            0.1787,
+            0.375
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "construction-light",
+        "rawDimensions": [
+            0.075,
+            0.2337,
+            0.075
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "dumpster",
+        "rawDimensions": [
+            0.275,
+            0.2094,
+            0.37
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "electricity-pole-single",
+        "rawDimensions": [
+            0.0791,
+            0.525,
+            0.2142
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "electricity-pole-wide",
+        "rawDimensions": [
+            1.0791,
+            0.525,
+            0.2142
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "electricity-pole",
+        "rawDimensions": [
+            0.5791,
+            0.525,
+            0.2142
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "electricity-side-single",
+        "rawDimensions": [
+            0.0634,
+            0.525,
+            0.4306
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "electricity-side-wide",
+        "rawDimensions": [
+            1.0634,
+            0.525,
+            0.4306
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "electricity-side",
+        "rawDimensions": [
+            0.5634,
+            0.525,
+            0.4306
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "electricity-wires-wide",
+        "rawDimensions": [
+            1.0072,
+            0.1045,
+            0.185
+        ],
+        "rawMinY": 0.398
+    },
+    {
+        "stem": "electricity-wires",
+        "rawDimensions": [
+            0.5059,
+            0.0647,
+            0.185
+        ],
+        "rawMinY": 0.4379
+    },
+    {
+        "stem": "light-curved-cross",
+        "rawDimensions": [
+            0.4,
+            0.675,
+            0.4
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "light-curved-double",
+        "rawDimensions": [
+            0.05,
+            0.675,
+            0.4
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "light-curved",
+        "rawDimensions": [
+            0.05,
+            0.675,
+            0.225
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "light-square-cross",
+        "rawDimensions": [
+            0.425,
+            0.6,
+            0.425
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "light-square-double",
+        "rawDimensions": [
+            0.05,
+            0.6,
+            0.425
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "light-square",
+        "rawDimensions": [
+            0.05,
+            0.6,
+            0.2375
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-bend-barrier",
+        "rawDimensions": [
+            1,
+            0.08,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-bend-sidewalk",
+        "rawDimensions": [
+            1,
+            0.02,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-bend-square-barrier",
+        "rawDimensions": [
+            1,
+            0.08,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-bend-square",
+        "rawDimensions": [
+            1,
+            0.02,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-bend",
+        "rawDimensions": [
+            1,
+            0.02,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-bridge",
+        "rawDimensions": [
+            1,
+            0.52,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-crossing",
+        "rawDimensions": [
+            1,
+            0.02,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-crossroad-barrier",
+        "rawDimensions": [
+            1,
+            0.08,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-crossroad-line",
+        "rawDimensions": [
+            1,
+            0.02,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-crossroad-path",
+        "rawDimensions": [
+            1,
+            0.02,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-crossroad",
+        "rawDimensions": [
+            1,
+            0.02,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-curve-barrier",
+        "rawDimensions": [
+            2,
+            0.08,
+            2
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-curve-intersection-barrier",
+        "rawDimensions": [
+            2,
+            0.08,
+            2
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-curve-intersection",
+        "rawDimensions": [
+            2,
+            0.02,
+            2
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-curve-pavement",
+        "rawDimensions": [
+            2,
+            0.02,
+            2
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-curve",
+        "rawDimensions": [
+            2,
+            0.02,
+            2
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-driveway-double-barrier",
+        "rawDimensions": [
+            1,
+            0.08,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-driveway-double",
+        "rawDimensions": [
+            1,
+            0.02,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-driveway-single-barrier",
+        "rawDimensions": [
+            1,
+            0.08,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-driveway-single",
+        "rawDimensions": [
+            1,
+            0.02,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-end-barrier",
+        "rawDimensions": [
+            1,
+            0.08,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-end-round-barrier",
+        "rawDimensions": [
+            1,
+            0.08,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-end-round",
+        "rawDimensions": [
+            1,
+            0.02,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-end",
+        "rawDimensions": [
+            1,
+            0.02,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-intersection-barrier",
+        "rawDimensions": [
+            1,
+            0.08,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-intersection-line",
+        "rawDimensions": [
+            1,
+            0.02,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-intersection-path",
+        "rawDimensions": [
+            1,
+            0.02,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-intersection",
+        "rawDimensions": [
+            1,
+            0.02,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-roundabout-barrier",
+        "rawDimensions": [
+            3,
+            0.08,
+            3
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-roundabout",
+        "rawDimensions": [
+            3,
+            0.02,
+            3
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-side-barrier",
+        "rawDimensions": [
+            1.31,
+            0.08,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-side-entry-barrier",
+        "rawDimensions": [
+            1.31,
+            0.08,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-side-entry",
+        "rawDimensions": [
+            1,
+            0.02,
+            1.31
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-side-exit-barrier",
+        "rawDimensions": [
+            1.31,
+            0.08,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-side-exit",
+        "rawDimensions": [
+            1,
+            0.02,
+            1.31
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-side",
+        "rawDimensions": [
+            1,
+            0.02,
+            1.31
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-sign-empty-hanging",
+        "rawDimensions": [
+            0.09,
+            0.475,
+            0.295
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-sign-empty",
+        "rawDimensions": [
+            0.05,
+            0.475,
+            0.05
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-sign-object-stop",
+        "rawDimensions": [
+            0.0775,
+            0.1256,
+            0.1256
+        ],
+        "rawMinY": -0.0628
+    },
+    {
+        "stem": "road-sign-object-street",
+        "rawDimensions": [
+            0.0425,
+            0.06,
+            0.1925
+        ],
+        "rawMinY": -0.03
+    },
+    {
+        "stem": "road-sign-object-warning",
+        "rawDimensions": [
+            0.0773,
+            0.1338,
+            0.1338
+        ],
+        "rawMinY": -0.0668
+    },
+    {
+        "stem": "road-sign-stop",
+        "rawDimensions": [
+            0.0775,
+            0.4941,
+            0.1382
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-sign-street",
+        "rawDimensions": [
+            0.1963,
+            0.475,
+            0.1962
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-sign-warning",
+        "rawDimensions": [
+            0.0773,
+            0.4986,
+            0.1472
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-slant-barrier",
+        "rawDimensions": [
+            1,
+            0.33,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-slant-curve-barrier",
+        "rawDimensions": [
+            2,
+            0.58,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-slant-curve",
+        "rawDimensions": [
+            2,
+            0.52,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-slant-flat-curve",
+        "rawDimensions": [
+            2,
+            0.52,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-slant-flat-high",
+        "rawDimensions": [
+            1,
+            0.52,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-slant-flat",
+        "rawDimensions": [
+            1,
+            0.27,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-slant-high-barrier",
+        "rawDimensions": [
+            1,
+            0.58,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-slant-high",
+        "rawDimensions": [
+            1,
+            0.52,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-slant",
+        "rawDimensions": [
+            1,
+            0.27,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-split-barrier",
+        "rawDimensions": [
+            1,
+            0.08,
+            2
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-split",
+        "rawDimensions": [
+            1,
+            0.02,
+            2
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-square-barrier",
+        "rawDimensions": [
+            1,
+            0.08,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-square",
+        "rawDimensions": [
+            1,
+            0.02,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-straight-barrier-end",
+        "rawDimensions": [
+            1,
+            0.08,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-straight-barrier-half",
+        "rawDimensions": [
+            1,
+            0.08,
+            0.5
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-straight-barrier",
+        "rawDimensions": [
+            1,
+            0.08,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-straight-half",
+        "rawDimensions": [
+            0.5,
+            0.02,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "road-straight",
+        "rawDimensions": [
+            1,
+            0.02,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "sign-highway-detailed",
+        "rawDimensions": [
+            0.1324,
+            0.8221,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "sign-highway-wide",
+        "rawDimensions": [
+            0.1324,
+            0.7074,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "sign-highway",
+        "rawDimensions": [
+            0.1324,
+            0.7074,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "tile-high",
+        "rawDimensions": [
+            1,
+            0.25,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "tile-low",
+        "rawDimensions": [
+            1,
+            0.02,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "tile-slant",
+        "rawDimensions": [
+            1,
+            0.27,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "tile-slantHigh",
+        "rawDimensions": [
+            1,
+            0.52,
+            1
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "traffic-light-hanging",
+        "rawDimensions": [
+            0.1176,
+            0.5091,
+            0.295
+        ],
+        "rawMinY": 0
+    },
+    {
+        "stem": "traffic-light-object-hanging",
+        "rawDimensions": [
+            0.0976,
+            0.1432,
+            0.0611
+        ],
+        "rawMinY": -0.0716
+    },
+    {
+        "stem": "traffic-light-object-horizontal",
+        "rawDimensions": [
+            0.0976,
+            0.0611,
+            0.1432
+        ],
+        "rawMinY": -0.0305
+    },
+    {
+        "stem": "traffic-light-object-vertical",
+        "rawDimensions": [
+            0.0976,
+            0.1432,
+            0.0611
+        ],
+        "rawMinY": -0.0716
+    },
+    {
+        "stem": "traffic-light",
+        "rawDimensions": [
+            0.1176,
+            0.515,
+            0.09
+        ],
+        "rawMinY": 0
+    }
 ];
 
 const title = name => name.split('-').map(word => word ? word[0].toUpperCase() + word.slice(1) : word).join(' ');
@@ -25,21 +867,33 @@ const categoryFor = name => {
     if (name.startsWith('road-curve') || name.startsWith('road-bend') || name.startsWith('road-slant')) return 'curved-roads';
     if (name.includes('crossroad') || name.includes('intersection') || name.startsWith('road-split') || name.startsWith('road-roundabout')) return 'intersections';
     if (name.includes('sidewalk') || name.includes('crossing')) return 'sidewalks-crossings';
-    if (name.includes('sign') || name.startsWith('sign-highway') || name.includes('traffic-light')) return 'accessories';
+    if (name.includes('sign') || name.startsWith('sign-highway') || name.includes('traffic-light')) return 'traffic-signals';
     if (name.startsWith('road-driveway') || name.startsWith('road-end') || name.startsWith('road-side') || name.startsWith('road-bridge')) return 'accessories';
     return 'other-components';
 };
 
-const dimensionsFor = name => name === 'road-roundabout' || name === 'road-roundabout-barrier' ? [3, 0.02, 3] : name === 'road-curve' ? [2, 0.02, 2] : [1, 0.02, 1];
-
-export const ROAD_ASSETS = MODEL_NAMES.map(name => ({
-    id: `kenney-${name}`,
-    type: `kenney-${name}`,
-    name: title(name),
-    category: categoryFor(name),
-    path: `${ROAD_ASSET_ROOT}${name}.glb`,
-    dimensions: dimensionsFor(name),
-}));
+export const ROAD_ASSETS = ROAD_MODEL_SPECS.map(({ stem, rawDimensions, rawMinY }) => {
+    const filename = `${stem}.glb`;
+    const normalization = getNormalizationRule('City Kit Roads', filename, rawMinY);
+    const dimensions = normalizeDimensions(rawDimensions, normalization.scale);
+    const category = categoryFor(stem);
+    return {
+        id: `kenney-${stem}`,
+        type: `kenney-${stem}`,
+        name: title(stem),
+        sourcePack: 'City Kit Roads',
+        sourceFilename: filename,
+        license: 'CC0',
+        category,
+        subcategory: category,
+        path: `${ROAD_ASSET_ROOT}${encodeURIComponent(filename)}`,
+        previewPath: `${ROAD_PREVIEW_ROOT}Previews/${encodeURIComponent(stem + '.png')}`,
+        rawDimensions,
+        rawMinY,
+        dimensions,
+        normalization,
+    };
+});
 
 export const ROAD_ASSET_CATEGORIES = [
     { id: 'straight-roads', label: 'Straight Roads' },
@@ -51,8 +905,6 @@ export const ROAD_ASSET_CATEGORIES = [
     { id: 'other-components', label: 'Other Road Components' },
 ];
 
-// Traffic signs and signals have their own visible category, while the broader
-// accessory category remains available for barriers, driveways, ends and signs.
-ROAD_ASSETS.filter(asset => asset.name.includes('Sign') || asset.name.includes('Traffic Light')).forEach(asset => { asset.category = 'traffic-signals'; });
-
-export function getRoadAsset(id) { return ROAD_ASSETS.find(asset => asset.id === id || asset.type === id) || null; }
+export function getRoadAsset(id) {
+    return ROAD_ASSETS.find(asset => asset.id === id || asset.type === id) || null;
+}

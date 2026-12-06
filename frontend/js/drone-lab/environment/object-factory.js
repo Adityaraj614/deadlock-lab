@@ -166,5 +166,14 @@ export function applyRecordToMesh(mesh, record) {
 export function updateRecordFromMesh(record, mesh) {
     record.position = { x: mesh.position.x, y: mesh.position.y, z: mesh.position.z };
     record.rotation = { x: mesh.rotation.x, y: mesh.rotation.y, z: mesh.rotation.z };
-    record.scale = { x: mesh.scale.x, y: mesh.scale.y, z: mesh.scale.z };
+    const base = mesh.userData.baseDimensions || record.dimensions || { width: 1, height: 1, depth: 1 };
+    const dims = record.dimensions || base;
+    const rx = (dims.width || base.width) / (base.width || 1);
+    const ry = (dims.height || base.height) / (base.height || 1);
+    const rz = (dims.depth || base.depth) / (base.depth || 1);
+    record.scale = {
+        x: rx ? mesh.scale.x / rx : mesh.scale.x,
+        y: ry ? mesh.scale.y / ry : mesh.scale.y,
+        z: rz ? mesh.scale.z / rz : mesh.scale.z,
+    };
 }
