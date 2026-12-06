@@ -67,9 +67,14 @@ async function apiFetch(endpoint, options = {}) {
     
     if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
-        lastError = errorData.detail || `HTTP ${response.status}`;
+        const detail = errorData.detail;
+        lastError = typeof detail === 'string'
+            ? detail
+            : (detail && typeof detail.message === 'string' ? detail.message : `HTTP ${response.status}`);
         connectionStatus = 'error';
-        throw new Error(lastError);
+        const err = new Error(lastError);
+        if (detail && Array.isArray(detail.errors)) err.errors = detail.errors;
+        throw err;
     }
     
     connectionStatus = 'connected';
@@ -271,6 +276,68 @@ export function updateDroneEnvironment(id, environment) {
 
 export function deleteDroneEnvironment(id) {
     return apiFetch(`/api/drone-environments/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+/** --- Drone Lab Mission & Execution Endpoints --- */
+
+export function listDroneMissions() {
+    return apiFetch('/api/drone-missions').then(data => data.missions || []);
+}
+
+export function getDroneMission(id) {
+    return apiFetch(`/api/drone-missions/${encodeURIComponent(id)}`);
+}
+
+export function createDroneMission(mission) {
+    return apiFetch('/api/drone-missions', {
+        method: 'POST',
+        body: JSON.stringify(mission),
+    });
+}
+
+export function updateDroneMission(id, mission) {
+    return apiFetch(`/api/drone-missions/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        body: JSON.stringify(mission),
+    });
+}
+
+export function deleteDroneMission(id) {
+    return apiFetch(`/api/drone-missions/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+export function validateDroneMission(mission) {
+    return apiFetch('/api/drone-missions/validate', {
+        method: 'POST',
+        body: JSON.stringify(mission),
+    });
+}
+
+export function startDroneMissionExecution(missionId) {
+    return apiFetch(`/api/drone-missions/${encodeURIComponent(missionId)}/start`, { method: 'POST' });
+}
+
+export function pauseDroneMissionExecution() {
+    return apiFetch('/api/drone-missions/execution/pause', { method: 'POST' });
+}
+
+export function resumeDroneMissionExecution() {
+    return apiFetch('/api/drone-missions/execution/resume', { method: 'POST' });
+}
+
+export function resetDroneMissionExecution(missionId = null) {
+    return apiFetch('/api/drone-missions/execution/reset', {
+        method: 'POST',
+        body: JSON.stringify(missionId ? { missionId } : {}),
+    });
+}
+
+export function getDroneMissionExecutionState() {
+    return apiFetch('/api/drone-missions/execution/state');
+}
+
+export function getDroneMissionExecutionResults() {
+    return apiFetch('/api/drone-missions/execution/results');
 }
 
 /** Run all coordination strategies against one scenario. */

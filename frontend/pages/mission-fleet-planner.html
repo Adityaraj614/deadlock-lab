@@ -12,7 +12,7 @@
 <div class="mission-shell">
     <header class="mission-header">
         <a class="mission-brand" href="../index.html"><span>Deadlock</span> <strong>Lab</strong></a>
-        <div class="mission-heading"><p>DRONE LAB / AUTONOMOUS OPERATIONS</p><h1>Mission &amp; Fleet Planner</h1><span>Configure a fleet mission, assign search zones and review the operation.</span></div>
+        <div class="mission-heading"><p>DRONE LAB / AUTONOMOUS OPERATIONS</p><h1>Mission &amp; Fleet Planner</h1><span>Configure a Search &amp; Rescue fleet mission, assign search zones and execute operations.</span></div>
         <nav class="mission-nav" aria-label="Mission workspace pages">
             <button type="button" data-page="planner" class="is-active" aria-selected="true">Planner</button>
             <button type="button" data-page="mission" aria-selected="false">Mission</button>
@@ -21,25 +21,224 @@
     </header>
     <main id="mission-workspace" class="mission-workspace" data-page="planner">
         <section class="workspace-page" data-page-panel="planner">
-            <div class="page-intro"><div><p class="eyebrow">01 / PLANNER</p><h2>Prepare autonomous mission</h2><p>Load an environment, configure the fleet and assign the search area.</p></div><div class="draft-status" id="draft-status" role="status">Draft not saved</div></div>
-            <div class="planner-grid">
-                <section class="planner-panel environment-panel"><div class="panel-title"><div><p class="eyebrow">ENVIRONMENT</p><h3>Mission environment</h3></div></div><div class="environment-picker"><label>Available environments<select id="environment-select"><option value="">Select an environment</option></select></label><p id="environment-status" class="inline-status">Choose an available environment to preview it here.</p></div><div id="planner-viewport" class="mission-viewport" aria-label="Selected environment preview"><div class="viewport-empty">Select an environment to preview it here.</div></div></section>
-                <div class="planner-side">
-                    <section class="planner-panel"><div class="panel-title"><div><p class="eyebrow">MISSION CONFIGURATION</p><h3>Mission brief</h3></div></div><div class="form-grid"><label>Mission name<input id="mission-name" maxlength="100" placeholder="Search operation"></label><label>Mission type<select id="mission-type"><option>Search &amp; Rescue</option><option>Survey</option><option>Inspection</option></select></label><label class="full-width">Description<textarea id="mission-description" rows="2" maxlength="500" placeholder="Operational context"></textarea></label><label class="full-width">Target / search objective<input id="mission-objective" maxlength="200" placeholder="Describe the objective"></label></div></section>
-                    <section class="planner-panel"><div class="panel-title"><div><p class="eyebrow">FLEET CONFIGURATION</p><h3>Assigned drones <span id="fleet-count">3</span>/5</h3></div><button id="add-drone" class="small-action" type="button">+ Add drone</button></div><div id="fleet-list" class="fleet-list"></div></section>
-                    <section class="planner-panel"><div class="panel-title"><div><p class="eyebrow">SEARCH ZONES</p><h3>Zone assignments</h3></div><button id="add-zone" class="small-action" type="button">+ Add zone</button></div><div id="zone-list" class="zone-list"></div><p class="panel-note">Zones are planning assignments only. Autonomous path planning is not available in this milestone.</p></section>
+            <div class="page-intro">
+                <div>
+                    <p class="eyebrow">01 / PLANNER</p>
+                    <h2>Prepare autonomous mission</h2>
+                    <p>Select a saved environment, configure the fleet and assign search zones.</p>
+                </div>
+                <div class="intro-actions">
+                    <div class="draft-status" id="draft-status" role="status">Draft ready</div>
+                    <button id="new-mission" class="small-action" type="button">+ New Mission</button>
+                    <button id="browse-missions-planner" class="small-action" type="button">Saved Missions</button>
                 </div>
             </div>
-            <section class="summary-panel"><div><p class="eyebrow">MISSION SUMMARY</p><h3 id="summary-title">No mission configured</h3><p id="summary-copy">Select an environment and configure the fleet to create a mission.</p></div><div class="summary-actions"><button id="save-mission" class="gold-action" type="button">Save Mission</button><button id="open-mission" class="secondary-action" type="button">Open Mission</button></div></section>
+            <div class="planner-grid">
+                <section class="planner-panel environment-panel">
+                    <div class="panel-title">
+                        <div>
+                            <p class="eyebrow">ENVIRONMENT</p>
+                            <h3>Mission environment</h3>
+                        </div>
+                        <div class="panel-actions">
+                            <button id="refresh-environments" class="small-action" type="button">Refresh</button>
+                            <button id="fit-planner-camera" class="small-action" type="button">Fit View</button>
+                        </div>
+                    </div>
+                    <div class="environment-picker">
+                        <label>Saved environments
+                            <select id="environment-select">
+                                <option value="">Loading environments…</option>
+                            </select>
+                        </label>
+                    </div>
+                    <div id="environment-meta" class="environment-meta" hidden></div>
+                    <p id="environment-status" class="inline-status">Discovering saved environments…</p>
+                    <div id="environment-empty-cta" class="empty-env-banner" hidden>
+                        <span>No saved environments found. Create and save an environment in Environment Builder first.</span>
+                        <a href="environment-builder.html" class="small-action">Open Environment Builder</a>
+                    </div>
+                    <div id="planner-viewport" class="mission-viewport" aria-label="Selected environment preview">
+                        <div id="planner-viewport-empty" class="viewport-empty">Select a saved environment to preview it here.</div>
+                        <div id="planner-pick-banner" class="viewport-pick-banner" hidden>
+                            <span id="planner-pick-label">Click the ground to place item</span>
+                            <button id="cancel-pick-mode" class="small-action" type="button">Cancel</button>
+                        </div>
+                    </div>
+                </section>
+                <div class="planner-side">
+                    <section class="planner-panel">
+                        <div class="panel-title">
+                            <div>
+                                <p class="eyebrow">MISSION CONFIGURATION</p>
+                                <h3>Mission brief</h3>
+                            </div>
+                        </div>
+                        <div class="form-grid">
+                            <label>Mission name<input id="mission-name" maxlength="100" placeholder="North Sector Search &amp; Rescue"></label>
+                            <label>Mission type<select id="mission-type"><option value="Search & Rescue">Search &amp; Rescue</option></select></label>
+                            <label class="full-width">Description<textarea id="mission-description" rows="2" maxlength="500" placeholder="Operational context and terrain notes"></textarea></label>
+                            <label class="full-width">Search objective<input id="mission-objective" maxlength="200" placeholder="Locate missing subjects across assigned zones"></label>
+                        </div>
+                        <details class="mission-settings-details">
+                            <summary>Optional mission &amp; simulation settings</summary>
+                            <div class="settings-grid">
+                                <label>Flight altitude (m)<input id="setting-altitude" type="number" min="2" max="120" step="1" value="10"></label>
+                                <label>Cruise speed (m/s)<input id="setting-cruise-speed" type="number" min="1" max="40" step="0.5" value="6"></label>
+                                <label>Search speed (m/s)<input id="setting-search-speed" type="number" min="1" max="25" step="0.5" value="3.5"></label>
+                                <label>Min separation (m)<input id="setting-separation" type="number" min="1" max="25" step="0.5" value="3"></label>
+                                <label>Target count<input id="setting-targets" type="number" min="1" max="10" step="1" value="2"></label>
+                                <label>Deterministic seed<input id="setting-seed" type="number" min="0" step="1" value="42"></label>
+                                <label class="check-inline full-width"><input id="setting-return-home" type="checkbox" checked> Return drones to starting positions on completion</label>
+                            </div>
+                        </details>
+                    </section>
+                    <section class="planner-panel">
+                        <div class="panel-title">
+                            <div>
+                                <p class="eyebrow">FLEET CONFIGURATION</p>
+                                <h3>Assigned drones <span id="fleet-count">3</span>/5</h3>
+                            </div>
+                            <button id="add-drone" class="small-action" type="button">+ Add drone</button>
+                        </div>
+                        <div id="fleet-list" class="fleet-list"></div>
+                    </section>
+                    <section class="planner-panel">
+                        <div class="panel-title">
+                            <div>
+                                <p class="eyebrow">SEARCH ZONES</p>
+                                <h3>Zone assignments (<span id="zone-count">0</span>)</h3>
+                            </div>
+                            <button id="add-zone" class="small-action" type="button">+ Add zone</button>
+                        </div>
+                        <div id="zone-list" class="zone-list"></div>
+                        <p id="zone-empty-note" class="panel-note">Add at least one search zone and assign it to a drone in the fleet.</p>
+                    </section>
+                </div>
+            </div>
+            <section class="summary-panel">
+                <div class="summary-info">
+                    <p class="eyebrow">MISSION SUMMARY</p>
+                    <h3 id="summary-title">No mission configured</h3>
+                    <p id="summary-copy">Select an environment and configure the fleet to create a mission.</p>
+                    <div id="planner-validation" class="validation-banner" hidden></div>
+                </div>
+                <div class="summary-actions">
+                    <button id="save-mission" class="gold-action" type="button">Save Mission</button>
+                    <button id="save-mission-copy" class="secondary-action" type="button" hidden>Save as New</button>
+                    <button id="open-mission" class="secondary-action" type="button">Open Mission</button>
+                </div>
+            </section>
         </section>
+
         <section class="workspace-page mission-page" data-page-panel="mission" hidden>
-            <div class="page-intro"><div><p class="eyebrow">02 / MISSION</p><h2>Mission execution</h2><p>Review the saved configuration and monitor execution when an engine is available.</p></div><button id="load-mission" class="gold-action" type="button">Load Mission</button></div>
-            <div id="mission-empty" class="mission-empty"><h3>No saved mission loaded</h3><p>Create and save a mission in Planner first, then use Load Mission.</p></div>
-            <div id="mission-content" hidden><div class="mission-info-row"><div><span>MISSION</span><strong id="loaded-name">—</strong></div><div><span>ENVIRONMENT</span><strong id="loaded-environment">—</strong></div><div><span>FLEET</span><strong id="loaded-fleet">0 drones</strong></div><div><span>STATUS</span><strong id="loaded-status">Configuration loaded</strong></div></div><div id="mission-viewport" class="mission-viewport mission-simulation-viewport"><div class="viewport-empty">Loading configured environment…</div></div><div class="execution-layout"><section class="planner-panel execution-controls"><div class="panel-title"><div><p class="eyebrow">EXECUTION</p><h3>Mission controls</h3></div><span class="disabled-badge">ENGINE UNAVAILABLE</span></div><div class="control-row"><button disabled>Start</button><button disabled>Pause</button><button disabled>Resume</button><button disabled>Reset</button></div><p class="panel-note">Execution is disabled until the autonomous mission engine is implemented. No simulated metrics are shown.</p></section><section class="planner-panel"><div class="panel-title"><div><p class="eyebrow">MISSION STATE</p><h3>Configured operation</h3></div></div><div class="state-grid"><div><span>Progress</span><strong>Unavailable</strong></div><div><span>Target detection</span><strong>Not available</strong></div><div><span>Completion</span><strong>Not available</strong></div></div><div id="mission-drone-status" class="drone-status-list"></div></section></div></div>
+            <div class="page-intro">
+                <div>
+                    <p class="eyebrow">02 / MISSION</p>
+                    <h2>Mission control centre</h2>
+                    <p>Execute, pause, resume, reset and monitor autonomous Search &amp; Rescue operations.</p>
+                </div>
+                <div class="intro-actions">
+                    <button id="load-mission" class="gold-action" type="button">Load Mission</button>
+                </div>
+            </div>
+            <div id="mission-empty" class="mission-empty">
+                <h3>No saved mission loaded</h3>
+                <p>Save a mission in Planner first, or click Load Mission to select a saved mission from the backend.</p>
+            </div>
+            <div id="mission-content" hidden>
+                <div class="mission-info-row">
+                    <div><span>MISSION</span><strong id="loaded-name">—</strong></div>
+                    <div><span>ENVIRONMENT</span><strong id="loaded-environment">—</strong></div>
+                    <div><span>FLEET &amp; ZONES</span><strong id="loaded-fleet">0 drones</strong></div>
+                    <div><span>STATUS</span><strong id="loaded-status">Ready</strong></div>
+                </div>
+                <p id="mission-warning-banner" class="validation-banner" hidden></p>
+                <div id="mission-viewport" class="mission-viewport mission-simulation-viewport" aria-label="Mission execution 3D viewport">
+                    <div id="mission-viewport-empty" class="viewport-empty">Loading mission environment…</div>
+                    <div class="viewport-overlay-actions">
+                        <button id="fit-mission-camera" class="small-action" type="button">Fit View</button>
+                    </div>
+                </div>
+                <div class="execution-layout">
+                    <section class="planner-panel execution-controls">
+                        <div class="panel-title">
+                            <div>
+                                <p class="eyebrow">EXECUTION &amp; MONITORING</p>
+                                <h3>Mission controls</h3>
+                            </div>
+                            <span id="execution-badge" class="status-badge status-ready">READY</span>
+                        </div>
+                        <div class="control-row">
+                            <button id="btn-start" type="button" class="gold-action">Start</button>
+                            <button id="btn-pause" type="button" disabled>Pause</button>
+                            <button id="btn-resume" type="button" disabled>Resume</button>
+                            <button id="btn-reset" type="button" disabled>Reset</button>
+                        </div>
+                        <div class="progress-bar-wrap" aria-label="Mission progress">
+                            <div class="progress-bar-track"><div id="mission-progress-bar" class="progress-bar-fill" style="width:0%"></div></div>
+                            <span id="metric-progress-label">0%</span>
+                        </div>
+                        <div class="state-grid">
+                            <div><span>Elapsed time</span><strong id="metric-elapsed">0.0s</strong></div>
+                            <div><span>Drones (Active / Done)</span><strong id="metric-drones">0 / 0 / 0</strong></div>
+                            <div><span>Zones completed</span><strong id="metric-zones">0 / 0</strong></div>
+                            <div><span>Targets detected</span><strong id="metric-targets">0 / 0</strong></div>
+                            <div><span>Search coverage</span><strong id="metric-coverage">0%</strong></div>
+                            <div><span>Mission progress</span><strong id="metric-progress">0%</strong></div>
+                        </div>
+                        <p id="mission-nav-note" class="panel-note"></p>
+                        <div id="mission-events" class="event-log" aria-live="polite"></div>
+                    </section>
+                    <section class="planner-panel">
+                        <div class="panel-title">
+                            <div>
+                                <p class="eyebrow">FLEET TELEMETRY</p>
+                                <h3>Drone status panel</h3>
+                            </div>
+                        </div>
+                        <div id="mission-drone-status" class="drone-status-list"></div>
+                        <div class="panel-title zone-status-heading">
+                            <div>
+                                <p class="eyebrow">SEARCH ZONES</p>
+                                <h3>Zone progress</h3>
+                            </div>
+                        </div>
+                        <div id="mission-zone-status" class="zone-status-list"></div>
+                    </section>
+                </div>
+
+                <section id="mission-results-panel" class="planner-panel results-panel" hidden>
+                    <div class="panel-title">
+                        <div>
+                            <p class="eyebrow">MISSION SUMMARY REPORT</p>
+                            <h3 id="results-heading">Mission Complete</h3>
+                        </div>
+                        <button id="results-reset-btn" class="gold-action" type="button">Reset &amp; Run Again</button>
+                    </div>
+                    <div id="results-metrics-grid" class="state-grid results-metrics-grid"></div>
+                    <div id="results-drone-table" class="results-drone-grid"></div>
+                </section>
+            </div>
         </section>
     </main>
 </div>
-<dialog id="mission-dialog"><form method="dialog"><h2>Saved missions</h2><select id="saved-mission-select"><option value="">Select a saved mission</option></select><p id="saved-mission-empty" class="inline-status"></p><div class="dialog-actions"><button value="cancel" class="secondary-action">Cancel</button><button id="confirm-load-mission" value="default" class="gold-action">Load mission</button></div></form></dialog>
+
+<dialog id="mission-dialog">
+    <form method="dialog">
+        <h2>Saved missions</h2>
+        <select id="saved-mission-select"><option value="">Select a saved mission</option></select>
+        <div id="saved-mission-preview" class="saved-mission-preview" hidden></div>
+        <p id="saved-mission-empty" class="inline-status"></p>
+        <div class="dialog-actions">
+            <button id="confirm-delete-mission" type="button" class="danger-action" disabled>Delete</button>
+            <button value="cancel" class="secondary-action">Cancel</button>
+            <button id="confirm-edit-mission" type="button" class="secondary-action" disabled>Edit in Planner</button>
+            <button id="confirm-load-mission" value="default" class="gold-action" disabled>Load into Mission</button>
+        </div>
+    </form>
+</dialog>
+
 <script type="module" src="../js/drone-lab/mission-fleet-planner.js"></script>
 </body>
 </html>
