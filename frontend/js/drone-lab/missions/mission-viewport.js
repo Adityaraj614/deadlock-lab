@@ -165,6 +165,7 @@ export class MissionViewport {
         this.groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
         this.pointerDownPos = null;
         this.clock = new THREE.Clock();
+        this.playbackSpeed = 1;
 
         this.resizeObserver = new ResizeObserver(() => this.resize());
         this.resizeObserver.observe(container);
@@ -205,6 +206,10 @@ export class MissionViewport {
     setPickMode(mode) {
         this.pickMode = mode || null;
         this.rendererHandle.renderer.domElement.style.cursor = mode ? 'crosshair' : '';
+    }
+
+    setPlaybackSpeed(speed) {
+        this.playbackSpeed = Math.max(0.25, Math.min(4, Number(speed) || 1));
     }
 
     resize() {
@@ -560,7 +565,7 @@ export class MissionViewport {
 
     loop() {
         if (this.disposed) return;
-        const delta = Math.min(this.clock.getDelta(), 0.1);
+        const delta = Math.min(this.clock.getDelta(), 0.1) * this.playbackSpeed;
         const elapsed = this.clock.elapsedTime;
         const lerpAlpha = 1 - Math.exp(-10 * delta);
 

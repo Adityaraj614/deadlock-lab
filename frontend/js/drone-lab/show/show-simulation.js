@@ -33,7 +33,47 @@ export class ShowSimulation {
         this.currentStepIndex = -1;
         this.currentTransitionIndex = -1;
         this.inTransition = false;
+        this.backendMode = false;
         this.drones = [];
+    }
+
+    setBackendMode(enabled) {
+        this.backendMode = Boolean(enabled);
+        if (this.backendMode) {
+            this.playing = false;
+            this.paused = false;
+            this.previewFormation = null;
+        }
+    }
+
+    applyBackendState(frame) {
+        if (!frame || !Array.isArray(frame.drones)) return;
+        this.backendMode = true;
+        const drones = frame.drones;
+        this.ensureDrones(drones.length);
+        const fromPts = [];
+        const toPts = [];
+        const conflicts = [];
+        drones.forEach((d, idx) => {
+            const p = d.position || { x: 0, y: 1, z: 0 };
+            const t = d.target || p;
+            const droneObj = this.drones[idx];
+            if (droneObj) {
+                droneObj.position.set(Number(p.x) || 0, Number(p.y) || 0, Number(p.z) || 0);
+            }
+            fromPts.push(new THREE.Vector3(Number(p.x) || 0, Number(p.y) || 0, Number(p.z) || 0));
+            toPts.push(new THREE.Vector3(Number(t.x) || 0, Number(t.y) || 0, Number(t.z) || 0));
+        });
+        for (let a = 0; a < fromPts.length; a += 1) {
+            for (let b = a + 1; b < fromPts.length; b += 1) {
+                if (fromPts[a].distanceTo(fromPts[b]) < 2.2) {
+                    conflicts.push(a, b);
+                }
+            }
+        }
+        this.setConflictDrones(conflicts);
+        this.rebuildPaths(fromPts, toPts);
+        this.paths.visible = true;
     }
 
     setTimeline(timeline, transitions = []) {
@@ -133,6 +173,7 @@ export class ShowSimulation {
         return this.play();
     }
     update(delta) {
+        if (this.backendMode) return;
         if (!this.playing && this.previewFormation) {
             const positions = formationWorldPositions(this.previewFormation);
             this.placeDrones(positions, positions);

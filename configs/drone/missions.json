@@ -1,0 +1,109 @@
+{
+  "mission_09e0491ff8": {
+    "createdAt": "2026-12-07T13:30:53.709657+00:00",
+    "description": "",
+    "drones": [
+      {
+        "id": "DR-01",
+        "role": "Search Lead",
+        "startPosition": {
+          "x": -48.2,
+          "y": 10.0,
+          "z": -34.0
+        },
+        "status": "idle"
+      },
+      {
+        "id": "DR-02",
+        "role": "Search Support",
+        "startPosition": {
+          "x": 52.3,
+          "y": 10.0,
+          "z": -41.5
+        },
+        "status": "idle"
+      },
+      {
+        "id": "DR-03",
+        "role": "Relay / Mapping",
+        "startPosition": {
+          "x": 54.5,
+          "y": 10.0,
+          "z": 41.8
+        },
+        "status": "idle"
+      }
+    ],
+    "environmentId": "environment_2",
+    "environmentMeta": {
+      "ground": {
+        "depth": 110.0,
+        "maxAltitude": 80.0,
+        "type": "grid-only",
+        "width": 140.0
+      },
+      "id": "environment_2",
+      "name": "Industrial Facility",
+      "objectCount": 15,
+      "updatedAt": "2026-12-06T22:50:14.690789+00:00"
+    },
+    "id": "mission_09e0491ff8",
+    "name": "object search",
+    "objective": "find table",
+    "settings": {
+      "cruiseSpeed": 6.0,
+      "flightAltitude": 10.0,
+      "minSeparation": 3.0,
+      "returnHomeOnComplete": true,
+      "searchSpeed": 3.5,
+      "seed": 42,
+      "targetCount": 2
+    },
+    "type": "Search & Rescue",
+    "updatedAt": "2026-12-07T13:30:53.709657+00:00",
+    "zones": [
+      {
+        "assignedDroneId": "DR-01",
+        "depth": 14.0,
+        "enabled": true,
+        "id": "zone-mxccxn9w-pkeg",
+        "name": "Search Zone 1",
+        "position": {
+          "x": -10.5,
+          "y": 0.0,
+          "z": 25.1
+        },
+        "priority": 5,
+        "width": 18.0
+      },
+      {
+        "assignedDroneId": "DR-02",
+        "depth": 14.0,
+        "enabled": true,
+        "id": "zone-mxccy6lv-rz72",
+        "name": "Search Zone 2",
+        "position": {
+          "x": 30.7,
+          "y": 0.0,
+          "z": 32.4
+        },
+        "priority": 4,
+        "width": 18.0
+      },
+      {
+        "assignedDroneId": "DR-03",
+        "depth": 14.0,
+        "enabled": true,
+        "id": "zone-mxccyi72-bu1b",
+        "name": "Search Zone 3",
+        "position": {
+          "x": -44.6,
+          "y": 0.0,
+          "z": -21.1
+        },
+        "priority": 3,
+        "width": 18.0
+      }
+    ]
+  }
+}

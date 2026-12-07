@@ -340,6 +340,106 @@ export function getDroneMissionExecutionResults() {
     return apiFetch('/api/drone-missions/execution/results');
 }
 
+/** --- Drone Lab Simulation, RL & Experiments Endpoints --- */
+
+export function getDroneLabDefaults() {
+    return apiFetch('/api/drone-lab/defaults');
+}
+
+export function listDroneLabExperiments(track = null, status = null) {
+    const query = new URLSearchParams();
+    if (track) query.set('track', track);
+    if (status) query.set('status', status);
+    const qs = query.toString();
+    return apiFetch(`/api/drone-lab/experiments${qs ? `?${qs}` : ''}`).then(data => data.experiments || []);
+}
+
+export function createDroneLabExperiment(payload) {
+    return apiFetch('/api/drone-lab/experiments', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+    });
+}
+
+export function getDroneLabExperiment(expId) {
+    return apiFetch(`/api/drone-lab/experiments/${encodeURIComponent(expId)}`);
+}
+
+export function updateDroneLabExperiment(expId, payload) {
+    return apiFetch(`/api/drone-lab/experiments/${encodeURIComponent(expId)}`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+    });
+}
+
+export function deleteDroneLabExperiment(expId) {
+    return apiFetch(`/api/drone-lab/experiments/${encodeURIComponent(expId)}`, {
+        method: 'DELETE',
+    });
+}
+
+export function startDroneLabExperiment(expId) {
+    return apiFetch(`/api/drone-lab/experiments/${encodeURIComponent(expId)}/start`, { method: 'POST' });
+}
+
+export function pauseDroneLabExperiment(expId) {
+    return apiFetch(`/api/drone-lab/experiments/${encodeURIComponent(expId)}/pause`, { method: 'POST' });
+}
+
+export function resumeDroneLabExperiment(expId) {
+    return apiFetch(`/api/drone-lab/experiments/${encodeURIComponent(expId)}/resume`, { method: 'POST' });
+}
+
+export function stopDroneLabExperiment(expId) {
+    return apiFetch(`/api/drone-lab/experiments/${encodeURIComponent(expId)}/stop`, { method: 'POST' });
+}
+
+export function resetDroneLabExperiment(expId) {
+    return apiFetch(`/api/drone-lab/experiments/${encodeURIComponent(expId)}/reset`, { method: 'POST' });
+}
+
+export function evaluateDroneLabExperiment(expId, payload = {}) {
+    return apiFetch(`/api/drone-lab/experiments/${encodeURIComponent(expId)}/evaluate`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+    });
+}
+
+export function getDroneLabExperimentState(expId) {
+    return apiFetch(`/api/drone-lab/experiments/${encodeURIComponent(expId)}/state`);
+}
+
+export function getDroneLabExperimentStreamUrl(expId) {
+    return `${API_BASE}/api/drone-lab/experiments/${encodeURIComponent(expId)}/stream`;
+}
+
+export function listDroneLabModels(track = null) {
+    const qs = track ? `?track=${encodeURIComponent(track)}` : '';
+    return apiFetch(`/api/drone-lab/models${qs}`).then(data => data.models || []);
+}
+
+export function saveDroneLabModelAs(modelId, modelName) {
+    return apiFetch(`/api/drone-lab/models/${encodeURIComponent(modelId)}/save-as`, {
+        method: 'POST',
+        body: JSON.stringify({ modelName }),
+    });
+}
+
+export function deleteDroneLabModel(modelId) {
+    return apiFetch(`/api/drone-lab/models/${encodeURIComponent(modelId)}`, { method: 'DELETE' });
+}
+
+export function getDroneLabAnalyticsOverview() {
+    return apiFetch('/api/drone-lab/analytics/overview');
+}
+
+export function compareDroneLabExperiments(track, experimentIds) {
+    return apiFetch('/api/drone-lab/analytics/compare', {
+        method: 'POST',
+        body: JSON.stringify({ track, experimentIds }),
+    });
+}
+
 /** Run all coordination strategies against one scenario. */
 export function runExperimentComparison(scenarioName, maxSteps = 100, includeRl = false, rlModelId = null) {
     const payload = { scenario_name: scenarioName, max_steps: maxSteps, include_rl: includeRl };
