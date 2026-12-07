@@ -87,10 +87,35 @@ def _check_compatibility(experiments: list[dict[str, Any]]) -> dict[str, Any]:
         })
         warnings.append("Evaluation seeds differ across selected runs")
 
-    # PPO hyperparameter & reward differences
+    # PPO hyperparameter & reward differences + evaluation config differences
+    for ev_key, ev_label in (("runs", "Evaluation runs"), ("maxSteps", "Evaluation max steps")):
+        ev_vals = {str((e.get("configuration") or {}).get("evaluation", {}).get(ev_key)) for e in experiments}
+        if len(ev_vals) > 1:
+            differences.append({
+                "field": f"evaluation.{ev_key}",
+                "label": ev_label,
+                "values": [
+                    {"experimentId": e["experimentId"], "name": e["name"], "value": (e.get("configuration") or {}).get("evaluation", {}).get(ev_key)}
+                    for e in experiments
+                ],
+                "hardMismatch": False,
+            })
+
     ppo_runs = [e for e in experiments if e.get("algorithm") == "ppo"]
     if len(ppo_runs) > 1:
-        for hp_key in ("episodes", "maxSteps", "learningRate", "gamma", "gaeLambda", "ppoEpochs", "minibatchSize"):
+        for hp_key in (
+            "episodes",
+            "maxSteps",
+            "learningRate",
+            "gamma",
+            "gaeLambda",
+            "ppoEpochs",
+            "minibatchSize",
+            "clipEps",
+            "entropyCoef",
+            "valueCoef",
+            "hiddenDim",
+        ):
             hp_vals = {str((e.get("configuration") or {}).get("ppo", {}).get(hp_key)) for e in ppo_runs}
             if len(hp_vals) > 1:
                 differences.append({
@@ -192,29 +217,41 @@ def _generate_summary(
                 regressions.append(msg)
 
     # Explicitly distinguish reward optimization vs real-world metrics
-    reward_note: str | None = None
+    reward_notes: list[str] = []
+    aligned_notes: list[str] = []
     ref_rew = ref_m.get("episodeReward")
+    primary_key = "formationAccuracy" if track == "show" else "missionSuccessRate"
+    primary_label = "Formation accuracy" if track == "show" else "Mission success rate"
     for cand in completed[1:]:
         cand_rew = cand["metrics"].get("episodeReward")
         if ref_rew is not None and cand_rew is not None and float(cand_rew) != float(ref_rew):
             rew_up = float(cand_rew) > float(ref_rew)
-            primary_key = "formationAccuracy" if track == "show" else "missionSuccessRate"
-            primary_label = "Formation accuracy" if track == "show" else "Mission success rate"
             p_ref = ref_m.get(primary_key)
             p_cand = cand["metrics"].get(primary_key)
             if p_ref is not None and p_cand is not None:
                 p_up = float(p_cand) > float(p_ref)
+                p_down = float(p_cand) < float(p_ref)
                 if rew_up and not p_up:
-                    reward_note = (
+                    reward_notes.append(
                         f"Note: {cand['name']} achieved higher episode reward ({cand_rew} vs {ref_rew}) "
                         f"than {ref['name']}, but did NOT improve {primary_label} ({p_cand} vs {p_ref}). "
                         "Higher reward does not guarantee superior operational performance."
                     )
-                elif rew_up and p_up:
-                    reward_note = (
+                elif not rew_up and p_up:
+                    reward_notes.append(
+                        f"Note: {cand['name']} had lower episode reward ({cand_rew} vs {ref_rew}) "
+                        f"than {ref['name']}, yet achieved higher {primary_label} ({p_cand} vs {p_ref})."
+                    )
+                elif rew_up and p_up and not p_down:
+                    aligned_notes.append(
                         f"{cand['name']} increased both episode reward ({cand_rew} vs {ref_rew}) "
                         f"and {primary_label} ({p_cand} vs {p_ref}) relative to {ref['name']}."
                     )
+    reward_note: str | None = (
+        " ".join(reward_notes[:2])
+        if reward_notes
+        else (aligned_notes[0] if aligned_notes else None)
+    )
 
     if not improvements and not regressions:
         statements.append("Selected completed runs produced identical measured domain metrics.")

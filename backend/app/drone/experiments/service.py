@@ -31,6 +31,7 @@ from app.drone.rl.ppo import (
     save_drone_checkpoint,
 )
 from app.drone.services import environment_store, mission_store
+from app.drone.simulation.show_formations import clamp_drone_count
 from app.rl.ppo import resolve_device
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[4]
@@ -97,7 +98,10 @@ class DroneExperimentService:
             formations = show.get("formations") or show.get("timeline") or []
             if not formations:
                 raise HTTPException(status_code=400, detail=f"Drone show '{show.get('name', target_id)}' has no formations.")
-            fleet_size = max(int(f.get("count", f.get("droneCount", 0)) or 0) for f in formations)
+            fleet_size = max(
+                clamp_drone_count(f.get("count", f.get("droneCount", 8)), 8)
+                for f in formations
+            )
             return environment, show, fleet_size
         mission = mission_store.get_mission(target_id)
         if mission.get("environmentId") and mission.get("environmentId") != env_id:
@@ -213,6 +217,7 @@ class DroneExperimentService:
             device_used=str(payload.get("device", "cpu")),
             best_episode=int(payload.get("best_episode", payload.get("episode", 0))),
             experiment_id=payload.get("experiment_id"),
+            optimizer_state_dict_override=payload.get("optimizer_state_dict"),
         )
         return self.get_model_metadata(safe_target)
 
@@ -292,25 +297,44 @@ class DroneExperimentService:
         return record
 
     def update_experiment(self, exp_id: str, req: UpdateExperimentRequest) -> dict[str, Any]:
-        rec = self.get_experiment(exp_id)
-        if rec["status"] in ("queued", "initializing", "running"):
-            raise HTTPException(status_code=409, detail="Cannot edit experiment configuration while running.")
-        if req.name is not None and req.name.strip():
-            rec["name"] = req.name.strip()
-        if req.placementMode is not None:
-            rec["placementMode"] = req.placementMode
-        if req.seed is not None:
-            rec["seed"] = req.seed
-        if req.ppo is not None:
-            rec["configuration"]["ppo"] = req.ppo.model_dump()
-        if req.evaluation is not None:
-            rec["configuration"]["evaluation"] = req.evaluation.model_dump()
-        if rec["track"] == "show" and req.showRewards is not None:
-            rec["rewardConfiguration"] = req.showRewards.model_dump()
-        if rec["track"] == "mission" and req.missionRewards is not None:
-            rec["rewardConfiguration"] = req.missionRewards.model_dump()
-        rec["updatedAt"] = _now_iso()
-        return self.store.save(rec)
+        with self._lock:
+            rec = self.get_experiment(exp_id)
+            if rec["status"] in ("queued", "initializing", "running", "paused"):
+                raise HTTPException(
+                    status_code=409,
+                    detail="Cannot edit experiment configuration while running or paused.",
+                )
+            has_config_changes = any(
+                val is not None
+                for val in (req.placementMode, req.seed, req.ppo, req.showRewards, req.missionRewards, req.evaluation)
+            )
+            if has_config_changes and rec["status"] != "created":
+                raise HTTPException(
+                    status_code=409,
+                    detail="Configuration can only be edited when experiment status is 'created'. Reset it or create a new experiment.",
+                )
+            patch: dict[str, Any] = {"updatedAt": _now_iso()}
+            if req.name is not None and req.name.strip():
+                patch["name"] = req.name.strip()
+            if req.placementMode is not None:
+                patch["placementMode"] = req.placementMode
+            if req.seed is not None:
+                patch["seed"] = req.seed
+            cfg = dict(rec.get("configuration") or {})
+            if req.ppo is not None:
+                cfg["ppo"] = req.ppo.model_dump()
+                patch["configuration"] = cfg
+            if req.evaluation is not None:
+                cfg["evaluation"] = req.evaluation.model_dump()
+                patch["configuration"] = cfg
+            if rec["track"] == "show" and req.showRewards is not None:
+                patch["rewardConfiguration"] = req.showRewards.model_dump()
+            if rec["track"] == "mission" and req.missionRewards is not None:
+                patch["rewardConfiguration"] = req.missionRewards.model_dump()
+            updated = self.store.update(exp_id, patch)
+            if updated is None:
+                raise HTTPException(status_code=404, detail=f"Experiment '{exp_id}' not found.")
+            return updated
 
     def list_experiments(self, *, track: Optional[str] = None, status: Optional[str] = None) -> list[dict[str, Any]]:
         records = self.store.list(track=track, status=status)
@@ -382,10 +406,11 @@ class DroneExperimentService:
         return self.get_experiment(exp_id)
 
     def _update_record(self, exp_id: str, patch: dict[str, Any]) -> dict[str, Any]:
-        rec = self.get_experiment(exp_id)
-        rec.update(patch)
-        rec["updatedAt"] = _now_iso()
-        return self.store.save(rec)
+        stamped = {**patch, "updatedAt": _now_iso()}
+        updated = self.store.update(exp_id, stamped)
+        if updated is None:
+            raise HTTPException(status_code=404, detail=f"Experiment '{exp_id}' not found.")
+        return updated
 
     def _run_experiment_worker(
         self,
@@ -603,11 +628,19 @@ class DroneExperimentService:
                     def _on_eval_step(frame: dict[str, Any]) -> None:
                         with job.lock:
                             job.live_frame = frame
+                            m = frame.get("metrics") or {}
+                            prog = m.get("showProgress") if track == "show" else m.get("missionProgress")
+                            rew_val = m.get("episodeReward")
+                            if rew_val is not None:
+                                job.current_reward = float(rew_val)
                             if ppo_mode == "evaluate":
                                 job.current_episode = r_idx + 1
-                                job.progress_pct = round(
-                                    ((r_idx + 0.5) / max(1, n_runs)) * 100.0, 1
-                                )
+                                base_pct = (r_idx / max(1, n_runs)) * 100.0
+                                ep_pct = float(prog or 0.0) / max(1, n_runs)
+                                job.progress_pct = round(min(99.0, base_pct + ep_pct), 1)
+                            else:
+                                eval_frac = (r_idx + (float(prog or 0.0) / 100.0)) / max(1, n_runs)
+                                job.progress_pct = round(min(99.0, 90.0 + eval_frac * 9.0), 1)
 
                     run_res = run_single_drone_episode(
                         track=track,
@@ -630,6 +663,10 @@ class DroneExperimentService:
                     eval_runs.append({k: v for k, v in run_res.items() if k != "finalState"})
                     with job.lock:
                         job.live_frame = run_res["finalState"]
+                        rew = float(run_res["metrics"].get("episodeReward", 0.0))
+                        job.current_reward = rew
+                        if job.best_reward is None:
+                            job.best_reward = rew
 
                 if job.stop_event.is_set():
                     self._update_record(
@@ -645,28 +682,38 @@ class DroneExperimentService:
 
                 agg_metrics = aggregate_evaluation_runs(track, eval_runs)
 
-                # Update checkpoint metadata with evaluation summary
+                # Update checkpoint metadata with evaluation summary (never alter weights on evaluate)
                 if checkpoint_ref and checkpoint_ref.get("checkpointPath"):
                     try:
                         ckpt_p = Path(checkpoint_ref["checkpointPath"])
-                        _, payload = load_drone_checkpoint(ckpt_p, expected_track=track)
-                        raw_cfg = dict(payload.get("config") or {})
-                        cfg_obj = DronePPOConfig(
-                            **{k: v for k, v in raw_cfg.items() if k in DronePPOConfig.__dataclass_fields__}
-                        )
-                        save_drone_checkpoint(
-                            model_obj,
-                            None,
-                            cfg_obj,
-                            int(payload.get("episode", 0)),
-                            int(payload.get("total_timesteps", 0)),
-                            list(payload.get("history") or training_history),
-                            eval_summary=agg_metrics,
-                            filename_override=ckpt_p.stem,
-                            device_used=str(device_obj),
-                            best_episode=int(payload.get("best_episode", 0)),
-                            experiment_id=exp_id,
-                        )
+                        if ppo_mode in ("train", "continue"):
+                            _, payload = load_drone_checkpoint(ckpt_p, expected_track=track)
+                            raw_cfg = dict(payload.get("config") or {})
+                            raw_cfg["checkpoint_dir"] = str(self.checkpoint_dir)
+                            cfg_obj = DronePPOConfig(
+                                **{k: v for k, v in raw_cfg.items() if k in DronePPOConfig.__dataclass_fields__}
+                            )
+                            save_drone_checkpoint(
+                                model_obj,
+                                None,
+                                cfg_obj,
+                                int(payload.get("episode", 0)),
+                                int(payload.get("total_timesteps", 0)),
+                                list(payload.get("history") or training_history),
+                                eval_summary=agg_metrics,
+                                filename_override=ckpt_p.stem,
+                                device_used=str(device_obj),
+                                best_episode=int(payload.get("best_episode", 0)),
+                                experiment_id=exp_id,
+                                optimizer_state_dict_override=payload.get("optimizer_state_dict"),
+                            )
+                        else:
+                            meta_p = ckpt_p.with_suffix(".json")
+                            if meta_p.exists():
+                                meta_obj = json.loads(meta_p.read_text(encoding="utf-8"))
+                                meta_obj["eval_summary"] = agg_metrics
+                                meta_obj["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+                                meta_p.write_text(json.dumps(meta_obj, indent=2), encoding="utf-8")
                     except Exception:
                         pass
 
@@ -685,11 +732,27 @@ class DroneExperimentService:
                             max_steps=max_steps,
                             placement_mode=placement,
                             reward_config=reward_cfg,
+                            pause_event=job.pause_event,
                             stop_event=job.stop_event,
                             step_delay=0.0,
                         )
+                        if job.stop_event.is_set():
+                            break
                         base_runs.append({k: v for k, v in b_res.items() if k != "finalState"})
-                    if base_runs and not job.stop_event.is_set():
+                    if job.stop_event.is_set():
+                        self._update_record(
+                            exp_id,
+                            {
+                                "status": "cancelled",
+                                "trainingHistory": training_history,
+                                "evaluationRuns": eval_runs,
+                                "metrics": agg_metrics,
+                                "checkpointRef": checkpoint_ref,
+                                "completedAt": _now_iso(),
+                            },
+                        )
+                        return
+                    if base_runs:
                         baseline_comp = {
                             "metrics": aggregate_evaluation_runs(track, base_runs),
                             "runs": base_runs,
@@ -715,14 +778,15 @@ class DroneExperimentService:
         except Exception as exc:
             with job.lock:
                 job.phase_label = "failed"
-            self._update_record(
-                exp_id,
-                {
-                    "status": "failed",
-                    "completedAt": _now_iso(),
-                    "error": f"{type(exc).__name__}: {exc}",
-                },
-            )
+            if self.store.get(exp_id) is not None:
+                self._update_record(
+                    exp_id,
+                    {
+                        "status": "failed",
+                        "completedAt": _now_iso(),
+                        "error": f"{type(exc).__name__}: {exc}",
+                    },
+                )
 
     def pause_experiment(self, exp_id: str) -> dict[str, Any]:
         with self._lock:
@@ -814,11 +878,14 @@ class DroneExperimentService:
 
         model_obj = None
         device_obj = torch.device("cpu")
+        evaluated_model_id: Optional[str] = None
         if alg == "ppo":
-            model_id = req.modelId or (rec.get("checkpointRef") or {}).get("modelId") or rec.get("sourceModelId")
-            if not model_id:
+            evaluated_model_id = (
+                req.modelId or (rec.get("checkpointRef") or {}).get("modelId") or rec.get("sourceModelId")
+            )
+            if not evaluated_model_id:
                 raise HTTPException(status_code=409, detail="No trained checkpoint available to evaluate.")
-            ckpt_path = self.resolve_model_path(model_id, expected_track=track)
+            ckpt_path = self.resolve_model_path(evaluated_model_id, expected_track=track)
             device_obj, _ = resolve_device(str(rec["configuration"]["ppo"].get("device", "auto")))
             model_obj, _ = load_drone_checkpoint(ckpt_path, expected_track=track, device=device_obj)
 
@@ -878,7 +945,7 @@ class DroneExperimentService:
                         "runs": n_runs,
                         "seed": eval_seed,
                         "maxSteps": max_steps,
-                        "modelId": req.modelId or (rec.get("checkpointRef") or {}).get("modelId"),
+                        "modelId": evaluated_model_id,
                         "compareBaseline": compare_base,
                     },
                 },

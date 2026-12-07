@@ -230,6 +230,7 @@ def save_drone_checkpoint(
     device_used: Optional[str] = None,
     best_episode: Optional[int] = None,
     experiment_id: Optional[str] = None,
+    optimizer_state_dict_override: Optional[dict[str, Any]] = None,
 ) -> Path:
     ckpt_dir = Path(config.checkpoint_dir)
     ckpt_dir.mkdir(parents=True, exist_ok=True)
@@ -238,12 +239,17 @@ def save_drone_checkpoint(
     meta_path = ckpt_dir / f"{safe_name}.json"
 
     kept_history = history[-1000:]
+    opt_state = (
+        optimizer.state_dict()
+        if optimizer is not None
+        else optimizer_state_dict_override
+    )
     payload = {
         "domain": DRONE_RL_DOMAIN,
         "schema_version": DRONE_RL_SCHEMA_VERSION,
         "track": config.track,
         "model_state_dict": {k: v.detach().cpu() for k, v in model.state_dict().items()},
-        "optimizer_state_dict": optimizer.state_dict() if optimizer is not None else None,
+        "optimizer_state_dict": opt_state,
         "config": config.to_dict(),
         "obs_dim": model.obs_dim,
         "critic_obs_dim": model.critic_obs_dim,
@@ -591,7 +597,8 @@ class DronePPOTrainer:
                     action=act_t[mb_idx],
                     critic_obs=cobs_t[mb_idx],
                 )
-                ratio = (new_lp - old_lp_t[mb_idx]).exp()
+                log_ratio = torch.clamp(new_lp - old_lp_t[mb_idx], -20.0, 20.0)
+                ratio = log_ratio.exp()
                 mb_adv = adv_t[mb_idx]
                 pg1 = -mb_adv * ratio
                 pg2 = -mb_adv * torch.clamp(ratio, 1.0 - self.config.clip_eps, 1.0 + self.config.clip_eps)
@@ -599,6 +606,8 @@ class DronePPOTrainer:
                 v_loss = 0.5 * ((new_val - ret_t[mb_idx]) ** 2).mean()
                 ent_loss = entropy.mean()
                 loss = pg_loss - self.config.entropy_coef * ent_loss + self.config.value_coef * v_loss
+                if not torch.isfinite(loss):
+                    continue
 
                 self.optimizer.zero_grad()
                 loss.backward()

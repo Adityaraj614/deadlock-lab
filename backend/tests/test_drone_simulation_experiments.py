@@ -632,3 +632,185 @@ def test_all_16_formation_generators_and_pause_stop_reset_analytics(tmp_path, mo
         assert "data:" in body
         assert eid in body
 
+
+def test_variable_count_formations_nan_resilience_and_overlapping_obstacles():
+    from app.drone.simulation.physics import ObstacleVolume, enforce_multi_drone_safety, project_out_of_volumes
+
+    # Variable drone counts across formations must never assign duplicate targets
+    env = _sample_environment()
+    show_var = {
+        "id": "show_var",
+        "name": "Variable Fleet Show",
+        "formations": [
+            {"id": "f1", "name": "Pair", "type": "line", "count": 2, "spacing": 4, "altitude": 10, "duration": 1.0, "transition": 2.0},
+            {"id": "f2", "name": "Pentagon", "type": "circle", "count": 5, "spacing": 4, "altitude": 12, "duration": 1.0, "transition": 2.0},
+        ],
+        "transitions": [{"fromId": "f1", "toId": "f2", "duration": 2.0, "holdDuration": 1.0}],
+    }
+    sim = DroneShowSimulation(show_var, env, placement_mode="formation_start", seed=7, max_steps=60)
+    assert sim.fleet_size == 5
+    # All initial positions must be distinct
+    for i in range(5):
+        for j in range(i + 1, 5):
+            assert float(np.linalg.norm(sim.positions[i] - sim.positions[j])) > 1.0
+
+    # All targets during transition must remain distinct
+    sim.start()
+    while sim.status == "running":
+        sim.step(None)
+        for i in range(5):
+            for j in range(i + 1, 5):
+                assert float(np.linalg.norm(sim.targets[i] - sim.targets[j])) > 1.0
+    assert sim.transitions_completed == 1
+
+    # NaN / Inf actions must be sanitized without poisoning simulation state
+    sim_nan = DroneShowSimulation(show_var, env, seed=7, max_steps=10)
+    sim_nan.start()
+    bad_show_act = np.full((5, SHOW_ACTION_DIM), np.nan)
+    bad_show_act[0, :] = np.inf
+    res_show = sim_nan.step(bad_show_act)
+    assert np.all(np.isfinite(sim_nan.positions))
+    assert np.all(np.isfinite(res_show["rewards"]))
+
+    mission = _sample_mission()
+    m_sim = MissionExperimentSimulation(mission, env, seed=7, max_steps=10)
+    bad_m_act = np.full((3, MISSION_ACTION_DIM), np.nan)
+    bad_m_act[1, :] = -np.inf
+    res_m = m_sim.step(bad_m_act)
+    assert np.all(np.isfinite(res_m["rewards"]))
+    for did in m_sim.sar.drone_order:
+        p = m_sim.sar.drones[did].position
+        assert np.isfinite(p["x"]) and np.isfinite(p["y"]) and np.isfinite(p["z"])
+
+    # Overlapping obstacle volumes + NaN velocity input must still project cleanly out of every volume
+    vols = [
+        ObstacleVolume("v1", "Box A", -4.0, 4.0, 0.0, 12.0, -4.0, 4.0, False),
+        ObstacleVolume("v2", "Box B", 2.0, 10.0, 0.0, 12.0, -4.0, 4.0, False),
+    ]
+    out_p, viol = project_out_of_volumes(np.array([3.0, 5.0, 0.0]), vols, 100.0, 100.0, 60.0)
+    assert viol >= 1
+    assert all(not v.contains(float(out_p[0]), float(out_p[1]), float(out_p[2]), margin=0.0) for v in vols)
+
+    pos_in = np.array([[3.0, 5.0, 0.0], [3.1, 5.0, 0.0]])
+    vel_nan = np.array([[np.nan, 0.0, 1.0], [1.0, np.inf, 0.0]])
+    safe_p, safe_v, _ = enforce_multi_drone_safety(pos_in, vel_nan, 0.2, 8.0, vols, 100.0, 100.0, 60.0)
+    assert np.all(np.isfinite(safe_p)) and np.all(np.isfinite(safe_v))
+
+
+def test_checkpoint_immutability_lifecycle_guards_and_analytics_edges(tmp_path, monkeypatch):
+    env, mission, show, service = _setup_env(tmp_path, monkeypatch)
+    client = TestClient(app)
+
+    # Train PPO checkpoint
+    exp_train = client.post(
+        "/api/drone-lab/experiments",
+        json={
+            "name": "PPO Train Base",
+            "track": "show",
+            "environmentId": env["id"],
+            "targetId": show["id"],
+            "algorithm": "ppo",
+            "mode": "training",
+            "ppoMode": "train",
+            "seed": 42,
+            "modelName": "immutable_ckpt",
+            "ppo": {"episodes": 2, "maxSteps": 20, "minibatchSize": 16, "ppoEpochs": 1, "clipEps": 0.2, "device": "cpu"},
+            "evaluation": {"runs": 1, "seed": 100, "maxSteps": 20},
+            "autoStart": True,
+        },
+    ).json()
+    done_train = _wait_for_experiment(client, exp_train["experimentId"], timeout=20.0)
+    assert done_train["status"] == "completed"
+
+    ckpt_path = service.checkpoint_dir / "immutable_ckpt.pt"
+    model_before, payload_before = load_drone_checkpoint(ckpt_path, expected_track="show")
+    weights_before = {k: v.clone() for k, v in model_before.state_dict().items()}
+    assert payload_before.get("optimizer_state_dict") is not None
+
+    # Save-model-as must preserve optimizer state dict
+    saved_copy = service.save_model_as("immutable_ckpt", "immutable_ckpt_copy")
+    assert saved_copy["model_id"] == "immutable_ckpt_copy"
+    _, copy_payload = load_drone_checkpoint(service.checkpoint_dir / "immutable_ckpt_copy.pt")
+    assert copy_payload.get("optimizer_state_dict") is not None
+
+    # Evaluate-only experiment must NOT modify checkpoint weights or wipe optimizer_state_dict
+    exp_eval = client.post(
+        "/api/drone-lab/experiments",
+        json={
+            "name": "PPO Eval Preserve",
+            "track": "show",
+            "environmentId": env["id"],
+            "targetId": show["id"],
+            "algorithm": "ppo",
+            "mode": "evaluation",
+            "ppoMode": "evaluate",
+            "sourceModelId": "immutable_ckpt",
+            "evaluation": {"runs": 1, "seed": 200, "maxSteps": 20},
+            "autoStart": True,
+        },
+    ).json()
+    done_eval = _wait_for_experiment(client, exp_eval["experimentId"], timeout=20.0)
+    assert done_eval["status"] == "completed"
+
+    model_after, payload_after = load_drone_checkpoint(ckpt_path, expected_track="show")
+    assert payload_after.get("optimizer_state_dict") is not None
+    for k, v in model_after.state_dict().items():
+        assert torch_equal(weights_before[k], v)
+
+    # Patching non-name fields on completed experiment must be rejected (409)
+    patch_completed = client.patch(
+        f"/api/drone-lab/experiments/{done_eval['experimentId']}",
+        json={"seed": 999},
+    )
+    assert patch_completed.status_code == 409
+
+    # Evaluating a completed experiment sets configuration.evaluation.modelId cleanly
+    re_eval = client.post(
+        f"/api/drone-lab/experiments/{done_eval['experimentId']}/evaluate",
+        json={"runs": 1, "seed": 250, "maxSteps": 20},
+    )
+    assert re_eval.status_code == 200
+    assert re_eval.json()["configuration"]["evaluation"]["modelId"] == "immutable_ckpt"
+
+    # Analytics summary: higher reward without higher accuracy must emit warning note & capture clipEps diff
+    rec_a = {
+        "experimentId": "exp_cmp_a",
+        "name": "Run A",
+        "track": "show",
+        "environmentId": env["id"],
+        "targetId": show["id"],
+        "fleetSize": 4,
+        "algorithm": "ppo",
+        "mode": "training",
+        "placementMode": "auto",
+        "seed": 1,
+        "status": "completed",
+        "configuration": {"ppo": {"clipEps": 0.2, "episodes": 10}, "evaluation": {"runs": 2, "seed": 10, "maxSteps": 60}},
+        "rewardConfiguration": {},
+        "trainingHistory": [],
+        "metrics": {"formationAccuracy": 90.0, "episodeReward": 40.0, "collisionEvents": 0},
+    }
+    rec_b = {
+        "experimentId": "exp_cmp_b",
+        "name": "Run B",
+        "track": "show",
+        "environmentId": env["id"],
+        "targetId": show["id"],
+        "fleetSize": 4,
+        "algorithm": "ppo",
+        "mode": "training",
+        "placementMode": "auto",
+        "seed": 1,
+        "status": "completed",
+        "configuration": {"ppo": {"clipEps": 0.1, "episodes": 10}, "evaluation": {"runs": 2, "seed": 10, "maxSteps": 60}},
+        "rewardConfiguration": {},
+        "trainingHistory": [],
+        "metrics": {"formationAccuracy": 75.0, "episodeReward": 85.0, "collisionEvents": 0},
+    }
+    service.store.save(rec_a)
+    service.store.save(rec_b)
+    comp = compare_experiments("show", ["exp_cmp_a", "exp_cmp_b"], service.store)
+    assert any(d["field"] == "ppo.clipEps" for d in comp["compatibility"]["differences"])
+    assert comp["summary"]["rewardVsPerformanceNote"] is not None
+    assert "does not guarantee" in comp["summary"]["rewardVsPerformanceNote"].lower()
+

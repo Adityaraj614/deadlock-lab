@@ -147,15 +147,6 @@ def nearest_obstacle_info(
     half_d = ground_d / 2.0
 
     # Check boundary clearances first
-    best_dist = min(
-        half_w - x,
-        x + half_w,
-        half_d - z,
-        z + half_d,
-        max_alt - y,
-        y - 0.5,
-    )
-    away = (0.0, 0.0, 0.0)
     boundary_candidates = [
         (half_w - x, (-1.0, 0.0, 0.0)),
         (x + half_w, (1.0, 0.0, 0.0)),
@@ -188,6 +179,12 @@ def project_out_of_volumes(
     """Clamp position inside world bounds and project out of any obstacle/no-fly volume."""
     violations = 0
     nx, ny, nz = float(pos[0]), float(pos[1]), float(pos[2])
+    if not (math.isfinite(nx) and math.isfinite(ny) and math.isfinite(nz)):
+        violations += 1
+        nx = nx if math.isfinite(nx) else 0.0
+        ny = ny if math.isfinite(ny) else 2.0
+        nz = nz if math.isfinite(nz) else 0.0
+
     half_w = max(2.0, ground_w / 2.0 - boundary_margin)
     half_d = max(2.0, ground_d / 2.0 - boundary_margin)
     min_alt = 0.6
@@ -199,19 +196,45 @@ def project_out_of_volumes(
         nz = min(max(nz, -half_d), half_d)
         ny = min(max(ny, min_alt), top_alt)
 
-    for vol in volumes:
-        if vol.contains(nx, ny, nz, margin=obstacle_margin):
-            violations += 1
-            _, (rx, ry, rz) = vol.distance_and_repulsion(nx, ny, nz, margin=obstacle_margin)
-            if abs(rx) > 0.5:
-                nx = (vol.min_x - obstacle_margin - 0.05) if rx < 0 else (vol.max_x + obstacle_margin + 0.05)
-            elif abs(rz) > 0.5:
-                nz = (vol.min_z - obstacle_margin - 0.05) if rz < 0 else (vol.max_z + obstacle_margin + 0.05)
-            elif abs(ry) > 0.5 and not vol.is_restricted:
-                ny = vol.max_y + obstacle_margin + 0.05
-            nx = min(max(nx, -half_w), half_w)
-            nz = min(max(nz, -half_d), half_d)
-            ny = min(max(ny, min_alt), top_alt)
+    # Bounded multi-pass projection handles touching/overlapping obstacles cleanly
+    for pass_idx in range(4):
+        moved = False
+        for vol in volumes:
+            if vol.contains(nx, ny, nz, margin=obstacle_margin):
+                violations += 1
+                moved = True
+                candidates: list[tuple[float, float, float, float]] = [
+                    (abs(nx - (vol.min_x - obstacle_margin - 0.05)), vol.min_x - obstacle_margin - 0.05, ny, nz),
+                    (abs((vol.max_x + obstacle_margin + 0.05) - nx), vol.max_x + obstacle_margin + 0.05, ny, nz),
+                    (abs(nz - (vol.min_z - obstacle_margin - 0.05)), nx, ny, vol.min_z - obstacle_margin - 0.05),
+                    (abs((vol.max_z + obstacle_margin + 0.05) - nz), nx, ny, vol.max_z + obstacle_margin + 0.05),
+                ]
+                if not vol.is_restricted:
+                    cy_top = vol.max_y + obstacle_margin + 0.05
+                    if cy_top <= top_alt:
+                        candidates.append((abs(cy_top - ny), nx, cy_top, nz))
+                candidates.sort(key=lambda item: item[0])
+
+                # On retry passes, prefer an exit face that does not land inside another volume
+                chosen = None
+                for _, cx, cy, cz in candidates:
+                    cx_c = min(max(cx, -half_w), half_w)
+                    cy_c = min(max(cy, min_alt), top_alt)
+                    cz_c = min(max(cz, -half_d), half_d)
+                    if not any(other.contains(cx_c, cy_c, cz_c, margin=obstacle_margin) for other in volumes):
+                        chosen = (cx_c, cy_c, cz_c)
+                        break
+                if chosen is None:
+                    # Pick nearest valid exit (use second-nearest on retry to avoid 2-box ping-pong)
+                    pick = candidates[min(pass_idx, len(candidates) - 1)]
+                    chosen = (
+                        min(max(pick[1], -half_w), half_w),
+                        min(max(pick[2], min_alt), top_alt),
+                        min(max(pick[3], -half_d), half_d),
+                    )
+                nx, ny, nz = chosen
+        if not moved:
+            break
 
     return np.array([nx, ny, nz], dtype=np.float64), violations
 
@@ -243,7 +266,12 @@ def enforce_multi_drone_safety(
         }
 
     collision_radius = max(0.75, min(1.2, min_separation * 0.45))
-    safe_vel = desired_velocities.astype(np.float64, copy=True)
+    safe_vel = np.nan_to_num(
+        desired_velocities.astype(np.float64, copy=True),
+        nan=0.0,
+        posinf=max_speed,
+        neginf=-max_speed,
+    )
 
     # Speed limit enforcement
     speeds = np.linalg.norm(safe_vel, axis=1, keepdims=True)

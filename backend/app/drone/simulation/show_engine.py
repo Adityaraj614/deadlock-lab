@@ -110,6 +110,7 @@ class DroneShowSimulation:
         self.stall_counters = np.zeros(self.fleet_size, dtype=np.int32)
         self._prev_mean_error: float = 0.0
         self._prev_acc_error: np.ndarray = np.zeros(self.fleet_size, dtype=np.float64)
+        self._transition_starts: Optional[np.ndarray] = None
 
         self.reset(seed=self.seed)
 
@@ -162,6 +163,28 @@ class DroneShowSimulation:
             )
         return phases
 
+    def _padded_formation_points(self, formation_idx: int) -> list[tuple[float, float, float]]:
+        pts = list(self.formation_positions[formation_idx])
+        m = len(pts)
+        if m >= self.fleet_size:
+            return pts[: self.fleet_size]
+        spacing = max(self.min_separation * 1.25, 3.0)
+        cols = max(1, math.ceil(math.sqrt(max(1, self.fleet_size - m))))
+        while len(pts) < self.fleet_size:
+            extra_idx = len(pts) - m
+            gx = -self.ground_w * 0.35 + (extra_idx % cols) * spacing
+            gz = -self.ground_d * 0.35 + (extra_idx // cols) * spacing
+            vec, _ = project_out_of_volumes(
+                np.array([gx, 3.0, gz], dtype=np.float64),
+                self.volumes,
+                self.ground_w,
+                self.ground_d,
+                self.max_alt,
+                obstacle_margin=1.1,
+            )
+            pts.append((float(vec[0]), float(vec[1]), float(vec[2])))
+        return pts
+
     def _compute_initial_positions(self) -> np.ndarray:
         spawn_objs = [
             obj
@@ -169,10 +192,10 @@ class DroneShowSimulation:
             if isinstance(obj, dict) and obj.get("category") == "spawn"
         ]
         if self.placement_mode == "formation_start":
-            pts = self.formation_positions[0]
+            pts = self._padded_formation_points(0)
             out = np.zeros((self.fleet_size, 3), dtype=np.float64)
             for i in range(self.fleet_size):
-                p = pts[i % len(pts)]
+                p = pts[i]
                 out[i] = np.array([p[0], p[1], p[2]], dtype=np.float64)
             return out
 
@@ -221,13 +244,7 @@ class DroneShowSimulation:
         return out
 
     def _assign_targets(self, formation_idx: int) -> None:
-        pts = self.formation_positions[formation_idx]
-        m = len(pts)
-        # Pad if formation uses fewer drones than fleet_size
-        target_pool = list(pts)
-        while len(target_pool) < self.fleet_size:
-            extra_idx = len(target_pool) - m
-            target_pool.append(((-self.ground_w * 0.4) + extra_idx * 3.0, 3.0, -self.ground_d * 0.4))
+        target_pool = self._padded_formation_points(formation_idx)
 
         cost = np.zeros((self.fleet_size, self.fleet_size), dtype=np.float64)
         t_arr = np.asarray(target_pool, dtype=np.float64)
@@ -243,21 +260,23 @@ class DroneShowSimulation:
     def _update_interpolated_targets(self) -> None:
         phase = self.phases[self.phase_index]
         if phase["kind"] in ("hold", "staging"):
-            pts = self.formation_positions[phase["toIdx"]]
+            pts = self._padded_formation_points(phase["toIdx"])
             for i in range(self.fleet_size):
-                slot = self.assignment[i]
-                if slot < len(pts):
-                    self.targets[i] = np.asarray(pts[slot], dtype=np.float64)
+                slot = self.assignment[i] % self.fleet_size
+                self.targets[i] = np.asarray(pts[slot], dtype=np.float64)
         else:
-            from_pts = self.formation_positions[phase["fromIdx"]]
-            to_pts = self.formation_positions[phase["toIdx"]]
+            from_pts = self._padded_formation_points(phase["fromIdx"])
+            to_pts = self._padded_formation_points(phase["toIdx"])
             blend = min(1.0, max(0.0, self.phase_elapsed / max(phase["duration"], 1e-6)))
             # Smoothstep for smooth baseline trajectories
             smooth_blend = blend * blend * (3.0 - 2.0 * blend)
             for i in range(self.fleet_size):
-                slot = self.assignment[i]
-                p_from = np.asarray(from_pts[slot % len(from_pts)], dtype=np.float64)
-                p_to = np.asarray(to_pts[slot % len(to_pts)], dtype=np.float64)
+                slot = self.assignment[i] % self.fleet_size
+                if self._transition_starts is not None:
+                    p_from = self._transition_starts[i]
+                else:
+                    p_from = np.asarray(from_pts[slot], dtype=np.float64)
+                p_to = np.asarray(to_pts[slot], dtype=np.float64)
                 self.targets[i] = p_from + (p_to - p_from) * smooth_blend
 
     def reset(self, seed: Optional[int] = None) -> None:
@@ -294,6 +313,7 @@ class DroneShowSimulation:
         self.reward_breakdown = {}
         self.events = []
         self.stall_counters = np.zeros(self.fleet_size, dtype=np.int32)
+        self._transition_starts = None
 
         self._assign_targets(0)
         self._update_interpolated_targets()
@@ -470,9 +490,15 @@ class DroneShowSimulation:
         if normalized_actions is None:
             actions = self.baseline_actions()
         else:
-            actions = np.clip(np.asarray(normalized_actions, dtype=np.float64), -1.0, 1.0)
-            if actions.shape != (self.fleet_size, SHOW_ACTION_DIM):
-                raise ValueError(f"Expected actions shape {(self.fleet_size, SHOW_ACTION_DIM)}, got {actions.shape}")
+            raw_actions = np.nan_to_num(
+                np.asarray(normalized_actions, dtype=np.float64),
+                nan=0.0,
+                posinf=1.0,
+                neginf=-1.0,
+            )
+            if raw_actions.shape != (self.fleet_size, SHOW_ACTION_DIM):
+                raise ValueError(f"Expected actions shape {(self.fleet_size, SHOW_ACTION_DIM)}, got {raw_actions.shape}")
+            actions = np.clip(raw_actions, -1.0, 1.0)
 
         desired_vel = actions * self.max_speed
         self.prev_velocities = self.velocities.copy()
@@ -539,9 +565,9 @@ class DroneShowSimulation:
 
         transition_completed_now = False
         if phase["kind"] == "staging":
-            phase_done = bool(np.max(errs) <= 1.25) or self.phase_elapsed >= phase["duration"]
+            phase_done = bool(np.max(errs) <= 1.25) or (self.phase_elapsed + 1e-9 >= phase["duration"])
         else:
-            phase_done = self.phase_elapsed >= phase["duration"]
+            phase_done = (self.phase_elapsed + 1e-9) >= phase["duration"]
         # For transition phase, require either targets reasonably reached or duration + grace elapsed
         if phase["kind"] == "transition" and phase_done:
             if self.phase_index not in self._completed_phase_indices:
@@ -551,11 +577,14 @@ class DroneShowSimulation:
                 self._current_transition_timer = 0.0
                 transition_completed_now = True
 
+        phase_advanced = False
         if phase_done and self.phase_index < len(self.phases) - 1:
+            phase_advanced = True
             self.phase_index += 1
             self.phase_elapsed = 0.0
             nxt = self.phases[self.phase_index]
             if nxt["kind"] == "transition":
+                self._transition_starts = self.positions.copy()
                 self._assign_targets(nxt["toIdx"])
                 self._current_transition_timer = 0.0
                 self.events.append({
@@ -563,12 +592,18 @@ class DroneShowSimulation:
                     "type": "transition_started",
                     "message": f"Transitioning to formation {nxt['toIdx'] + 1}.",
                 })
+            else:
+                self._transition_starts = None
         self._update_interpolated_targets()
 
         # Compute per-drone rewards using ShowRewardConfig
         rw = self.reward_config
         new_errs = np.linalg.norm(self.targets - self.positions, axis=1)
-        progress_delta = self._prev_acc_error - new_errs
+        if phase_advanced:
+            # Measure progress against the phase targets active during this step, then reset baseline
+            progress_delta = self._prev_acc_error - errs
+        else:
+            progress_delta = self._prev_acc_error - new_errs
         self._prev_acc_error = new_errs.copy()
 
         per_drone_rewards = np.zeros(self.fleet_size, dtype=np.float64)
@@ -616,7 +651,7 @@ class DroneShowSimulation:
         # Termination condition
         last_phase_done = (
             self.phase_index == len(self.phases) - 1
-            and self.phase_elapsed >= self.phases[-1]["duration"]
+            and (self.phase_elapsed + 1e-9) >= self.phases[-1]["duration"]
         )
         if last_phase_done or self.step_count >= self.max_steps:
             self.status = "completed"

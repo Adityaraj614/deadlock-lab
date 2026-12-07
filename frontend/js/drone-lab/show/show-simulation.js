@@ -43,6 +43,8 @@ export class ShowSimulation {
             this.playing = false;
             this.paused = false;
             this.previewFormation = null;
+        } else {
+            this.setConflictDrones([]);
         }
     }
 
@@ -129,6 +131,7 @@ export class ShowSimulation {
         this.currentStepIndex = this.timeline.length ? 0 : -1;
         this.currentTransitionIndex = -1;
         this.inTransition = false;
+        this.setConflictDrones([]);
         this.drones.forEach(drone => { drone.rotation.y = 0; });
         if (!this.timeline.length && this.previewFormation) {
             const positions = formationWorldPositions(this.previewFormation);

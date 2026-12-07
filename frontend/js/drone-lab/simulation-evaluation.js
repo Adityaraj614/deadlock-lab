@@ -27,6 +27,7 @@ import {
     pauseDroneLabExperiment,
     resetDroneLabExperiment,
     resumeDroneLabExperiment,
+    startDroneLabExperiment,
     stopDroneLabExperiment,
     updateDroneLabExperiment,
 } from '../api.js';
@@ -179,9 +180,16 @@ function populateDefaultsIntoForms() {
         const weights = prefix === 'show' ? (defs.showRewards || {}) : (defs.missionRewards || {});
         const grid = $(`#${prefix}-reward-grid`);
         if (grid) {
-            grid.innerHTML = labels.map(item =>
-                `<label>${escapeHtml(item.label)}<input type="number" step="any" value="${escapeHtml(weights[item.key] ?? 1)}" data-reward-key="${escapeHtml(item.key)}" aria-label="${escapeHtml(item.label)} reward weight"></label>`
-            ).join('');
+            const currentValues = {};
+            grid.querySelectorAll('input[data-reward-key]').forEach(inp => {
+                if (inp.value !== '') currentValues[inp.dataset.rewardKey] = inp.value;
+            });
+            if (!grid.dataset.initialized || !Object.keys(currentValues).length) {
+                grid.innerHTML = labels.map(item =>
+                    `<label>${escapeHtml(item.label)}<input type="number" step="any" value="${escapeHtml(currentValues[item.key] ?? weights[item.key] ?? 1)}" data-reward-key="${escapeHtml(item.key)}" aria-label="${escapeHtml(item.label)} reward weight"></label>`
+                ).join('');
+                grid.dataset.initialized = 'true';
+            }
         }
     });
 }
@@ -313,6 +321,14 @@ function setupShowViewport() {
     state.showEnvironmentManager = new EnvironmentManager(scene);
     state.showSimulation = new ShowSimulation(scene);
 
+    if (typeof ResizeObserver === 'function') {
+        const ro = new ResizeObserver(() => {
+            if (!state.showCamera || !container.clientWidth || !container.clientHeight) return;
+            state.showCamera.resize(container.clientWidth / Math.max(container.clientHeight, 1));
+        });
+        ro.observe(container);
+    }
+
     const clock = new THREE.Clock();
     const loop = () => {
         if (!state.showRenderer) return;
@@ -328,6 +344,10 @@ function setupShowViewport() {
 
 function ensureShowViewport() {
     setupShowViewport();
+    const container = $('#show-viewport');
+    if (state.showCamera && container?.clientWidth && container?.clientHeight) {
+        state.showCamera.resize(container.clientWidth / Math.max(container.clientHeight, 1));
+    }
     if (state.showEnvironment) renderShowEnvironment(state.showEnvironment);
     if (state.show && !state.showSimulation?.backendMode) loadShowIntoPreview(state.show);
 }
@@ -479,7 +499,7 @@ function renderShowControlsState() {
     if ($('#show-reset')) $('#show-reset').disabled = !hasSelection;
 
     const hasExp = Boolean(exp);
-    if ($('#show-save-exp')) $('#show-save-exp').disabled = !hasSelection || isActive;
+    if ($('#show-save-exp')) $('#show-save-exp').disabled = !hasSelection || isActive || isPaused;
     if ($('#show-eval-exp')) $('#show-eval-exp').disabled = !exp || isActive || isPaused;
     if ($('#show-view-details')) $('#show-view-details').disabled = !hasExp;
     if ($('#show-send-analytics')) $('#show-send-analytics').disabled = !hasExp || exp.status !== 'completed';
@@ -555,6 +575,7 @@ function renderShowResults(exp = state.showExperiment) {
         ? (exp.algorithm === 'ppo' ? `PPO (${exp.ppoMode || 'train'})` : 'Traditional Baseline')
         : (document.querySelector('input[name="show-algorithm"]:checked')?.value === 'ppo' ? 'Reinforcement Learning (PPO)' : 'Traditional Coordination (Baseline)');
 
+    const bm = exp?.baselineComparison?.metrics || null;
     $('#show-result-summary').innerHTML = [
         metric('Experiment name', exp?.name || $('#show-experiment-name')?.value || '—'),
         metric('Environment', exp?.environmentName || state.showEnvironment?.name || '—'),
@@ -572,6 +593,10 @@ function renderShowResults(exp = state.showExperiment) {
         metric('Minimum separation', fmtNum(m.minSeparation, 2, 'm')),
         metric('Trajectory smoothness', fmtNum(m.trajectorySmoothness, 1, '%')),
         metric('Episode reward', fmtNum(m.episodeReward, 2)),
+        ...(bm ? [
+            metric('Baseline accuracy', fmtNum(bm.formationAccuracy, 1, '%')),
+            metric('Baseline collisions', bm.collisionEvents ?? 0),
+        ] : []),
     ].join('');
 }
 
@@ -710,7 +735,7 @@ function renderMissionState(live = state.missionLiveState, exp = state.missionEx
     if ($('#mission-stop')) $('#mission-stop').disabled = !(isActive || isPaused);
     $('#mission-reset').disabled = !hasValid;
 
-    if ($('#mission-save-exp')) $('#mission-save-exp').disabled = !hasValid || isActive;
+    if ($('#mission-save-exp')) $('#mission-save-exp').disabled = !hasValid || isActive || isPaused;
     if ($('#mission-eval-exp')) $('#mission-eval-exp').disabled = !exp || isActive || isPaused;
     if ($('#mission-view-details')) $('#mission-view-details').disabled = !exp;
     if ($('#mission-send-analytics')) $('#mission-send-analytics').disabled = !exp || exp.status !== 'completed';
@@ -791,6 +816,7 @@ function renderMissionResults(exp = state.missionExperiment) {
         ? (exp.algorithm === 'ppo' ? `PPO (${exp.ppoMode || 'train'})` : 'Traditional Baseline')
         : (document.querySelector('input[name="mission-algorithm"]:checked')?.value === 'ppo' ? 'Reinforcement Learning (PPO)' : 'Traditional Coordination (Baseline)');
 
+    const bm = exp?.baselineComparison?.metrics || null;
     $('#mission-result-summary').innerHTML = [
         metric('Experiment name', exp?.name || $('#mission-experiment-name')?.value || '—'),
         metric('Environment', exp?.environmentName || state.missionEnvironment?.name || '—'),
@@ -810,6 +836,10 @@ function renderMissionResults(exp = state.missionExperiment) {
         metric('Minimum separation', fmtNum(m.minSeparation, 2, 'm')),
         metric('Energy consumption', m.energyConsumption == null ? 'Unavailable (no power model)' : fmtNum(m.energyConsumption, 2)),
         metric('Episode reward', fmtNum(m.episodeReward, 2)),
+        ...(bm ? [
+            metric('Baseline success rate', fmtNum(bm.missionSuccessRate, 1, '%')),
+            metric('Baseline path efficiency', fmtNum(bm.pathEfficiency, 1, '%')),
+        ] : []),
     ].join('');
 }
 
@@ -860,6 +890,9 @@ function stopLiveUpdates(track) {
 
 function handleLiveSnapshot(track, snapshot) {
     if (!snapshot) return;
+    const currentExp = track === 'show' ? state.showExperiment : state.missionExperiment;
+    if (currentExp && currentExp.experimentId !== snapshot.experimentId) return;
+
     if (track === 'show') {
         state.showLiveState = snapshot;
         if (snapshot.liveFrame && state.showSimulation) {
@@ -883,6 +916,8 @@ function handleLiveSnapshot(track, snapshot) {
 async function refreshExperimentAfterFinish(track, expId) {
     try {
         const full = await getDroneLabExperiment(expId);
+        const currentExp = track === 'show' ? state.showExperiment : state.missionExperiment;
+        if (currentExp && currentExp.experimentId !== expId) return;
         if (track === 'show') {
             state.showExperiment = full;
             renderShowMonitor(state.showLiveState, full);
@@ -941,8 +976,85 @@ function startLiveUpdates(track, expId) {
 
 // --- Experiment Actions ---
 
+function canReuseCreatedExperiment(existing, cfg) {
+    if (!existing || existing.status !== 'created') return false;
+    return (
+        existing.track === cfg.track &&
+        existing.environmentId === cfg.environmentId &&
+        existing.targetId === cfg.targetId &&
+        existing.algorithm === cfg.algorithm &&
+        existing.mode === cfg.mode &&
+        (existing.ppoMode || 'train') === (cfg.algorithm === 'ppo' ? cfg.ppoMode : 'train') &&
+        (existing.sourceModelId || null) === (cfg.sourceModelId || null) &&
+        (existing.modelName || null) === (cfg.modelName || null)
+    );
+}
+
+function applyExperimentConfigToForm(exp) {
+    if (!exp) return;
+    const prefix = exp.track === 'show' ? 'show' : 'mission';
+    const nameInput = $(`#${prefix}-experiment-name`);
+    if (nameInput && exp.name) {
+        nameInput.value = exp.name;
+        nameInput.dataset.edited = 'true';
+    }
+    const algRadio = document.querySelector(`input[name="${prefix}-algorithm"][value="${exp.algorithm || 'baseline'}"]`);
+    if (algRadio) algRadio.checked = true;
+    const ppoBox = $(`#${prefix}-ppo-config`);
+    if (ppoBox) ppoBox.hidden = exp.algorithm !== 'ppo';
+
+    if ($(`#${prefix}-experiment-mode`)) $(`#${prefix}-experiment-mode`).value = exp.mode || 'evaluation';
+    if ($(`#${prefix}-ppo-mode`)) $(`#${prefix}-ppo-mode`).value = exp.ppoMode || 'train';
+    if ($(`#${prefix}-random-seed`)) $(`#${prefix}-random-seed`).value = String(exp.seed ?? 42);
+    if ($(`#${prefix}-conditions`)) $(`#${prefix}-conditions`).value = exp.conditions || 'default';
+    if ($(`#${prefix}-placement-select`) && exp.placementMode) {
+        const placementSel = $(`#${prefix}-placement-select`);
+        if ([...placementSel.options].some(o => o.value === exp.placementMode)) {
+            placementSel.value = exp.placementMode;
+        }
+    }
+    if ($(`#${prefix}-model-name`)) $(`#${prefix}-model-name`).value = exp.modelName || '';
+    const modelRef = exp.sourceModelId || exp.configuration?.evaluation?.modelId || exp.checkpointRef?.modelId || '';
+    if ($(`#${prefix}-model-select`) && modelRef) {
+        const modelSel = $(`#${prefix}-model-select`);
+        if ([...modelSel.options].some(o => o.value === modelRef)) {
+            modelSel.value = modelRef;
+        }
+    }
+
+    const ppo = exp.configuration?.ppo || {};
+    const ev = exp.configuration?.evaluation || {};
+    const fieldMap = {
+        [`#${prefix}-episodes`]: ppo.episodes,
+        [`#${prefix}-max-steps`]: ppo.maxSteps,
+        [`#${prefix}-learning-rate`]: ppo.learningRate,
+        [`#${prefix}-gamma`]: ppo.gamma,
+        [`#${prefix}-gae-lambda`]: ppo.gaeLambda,
+        [`#${prefix}-ppo-epochs`]: ppo.ppoEpochs,
+        [`#${prefix}-minibatch`]: ppo.minibatchSize,
+        [`#${prefix}-checkpoint-interval`]: ppo.checkpointInterval,
+        [`#${prefix}-evaluation-runs`]: ev.runs,
+        [`#${prefix}-evaluation-seed`]: ev.seed,
+        [`#${prefix}-evaluation-steps`]: ev.maxSteps,
+    };
+    Object.entries(fieldMap).forEach(([sel, val]) => {
+        const el = $(sel);
+        if (el && val !== undefined && val !== null) el.value = String(val);
+    });
+    if ($(`#${prefix}-baseline-comparison`)) {
+        $(`#${prefix}-baseline-comparison`).checked = Boolean(ev.compareBaseline);
+    }
+    const rewards = exp.rewardConfiguration || {};
+    document.querySelectorAll(`#${prefix}-reward-grid input[data-reward-key]`).forEach(inp => {
+        if (rewards[inp.dataset.rewardKey] !== undefined) {
+            inp.value = String(rewards[inp.dataset.rewardKey]);
+        }
+    });
+}
+
 async function runTrackExperiment(track) {
     const fbSel = track === 'show' ? '#show-feedback' : '#mission-feedback';
+    const existing = track === 'show' ? state.showExperiment : state.missionExperiment;
     try {
         const cfg = readTrackConfig(track);
         if (!cfg.environmentId || !cfg.targetId) {
@@ -952,7 +1064,21 @@ async function runTrackExperiment(track) {
             state.showSimulation.setBackendMode(true);
         }
         feedback(fbSel, 'Creating and starting experiment on backend…');
-        const created = await createDroneLabExperiment({ ...cfg, autoStart: true });
+        let created;
+        if (canReuseCreatedExperiment(existing, cfg)) {
+            await updateDroneLabExperiment(existing.experimentId, {
+                name: cfg.name,
+                placementMode: cfg.placementMode,
+                seed: cfg.seed,
+                ppo: cfg.ppo,
+                showRewards: cfg.showRewards,
+                missionRewards: cfg.missionRewards,
+                evaluation: cfg.evaluation,
+            });
+            created = await startDroneLabExperiment(existing.experimentId);
+        } else {
+            created = await createDroneLabExperiment({ ...cfg, autoStart: true });
+        }
         if (track === 'show') {
             state.showExperiment = created;
             state.showLiveState = null;
@@ -978,7 +1104,10 @@ async function controlTrackExperiment(track, action) {
     try {
         let updated;
         if (action === 'pause') updated = await pauseDroneLabExperiment(exp.experimentId);
-        if (action === 'resume') updated = await resumeDroneLabExperiment(exp.experimentId);
+        if (action === 'resume') {
+            updated = await resumeDroneLabExperiment(exp.experimentId);
+            startLiveUpdates(track, updated.experimentId);
+        }
         if (action === 'stop') {
             stopLiveUpdates(track);
             updated = await stopDroneLabExperiment(exp.experimentId);
@@ -986,7 +1115,12 @@ async function controlTrackExperiment(track, action) {
         if (action === 'reset') {
             stopLiveUpdates(track);
             updated = await resetDroneLabExperiment(exp.experimentId);
-            if (track === 'show' && state.showSimulation && state.show) loadShowIntoPreview(state.show);
+            if (track === 'show') {
+                state.showLiveState = null;
+                if (state.showSimulation && state.show) loadShowIntoPreview(state.show);
+            } else {
+                state.missionLiveState = null;
+            }
         }
         if (track === 'show') {
             state.showExperiment = updated;
@@ -1010,7 +1144,7 @@ async function saveTrackExperiment(track) {
     try {
         const cfg = readTrackConfig(track);
         let saved;
-        if (existing && !['queued', 'initializing', 'running'].includes(existing.status)) {
+        if (canReuseCreatedExperiment(existing, cfg)) {
             saved = await updateDroneLabExperiment(existing.experimentId, {
                 name: cfg.name,
                 placementMode: cfg.placementMode,
@@ -1025,11 +1159,13 @@ async function saveTrackExperiment(track) {
         }
         if (track === 'show') {
             state.showExperiment = saved;
+            state.showLiveState = null;
             renderShowResults(saved);
             renderShowControlsState();
         } else {
             state.missionExperiment = saved;
-            renderMissionState(state.missionLiveState, saved);
+            state.missionLiveState = null;
+            renderMissionState(null, saved);
         }
         await reloadExperimentsAndModels();
         feedback(fbSel, `Saved experiment '${saved.name}'.`);
@@ -1072,24 +1208,31 @@ async function loadExperimentIntoWorkspace(expId) {
             await selectShowEnvironment(exp.environmentId);
             await selectShow(exp.targetId);
             state.showExperiment = exp;
+            applyExperimentConfigToForm(exp);
+            renderShowSetup();
             const live = await getDroneLabExperimentState(expId).catch(() => null);
             state.showLiveState = live;
+            switchSection('show');
+            if (live?.liveFrame && state.showSimulation) {
+                state.showSimulation.applyBackendState(live.liveFrame);
+            }
             renderShowMonitor(live, exp);
             renderShowResults(exp);
             renderShowControlsState();
-            switchSection('show');
-            if (['running', 'queued', 'initializing'].includes(exp.status)) startLiveUpdates('show', expId);
+            if (['running', 'queued', 'initializing', 'paused'].includes(exp.status)) startLiveUpdates('show', expId);
         } else {
             state.missionExperiment = exp;
             if ($('#mission-environment-select')) $('#mission-environment-select').value = exp.environmentId;
             if ($('#mission-select')) $('#mission-select').value = exp.targetId;
             await selectMission(exp.targetId);
             state.missionExperiment = exp;
+            applyExperimentConfigToForm(exp);
+            renderMissionSetup();
             const live = await getDroneLabExperimentState(expId).catch(() => null);
             state.missionLiveState = live;
-            renderMissionState(live, exp);
             switchSection('mission');
-            if (['running', 'queued', 'initializing'].includes(exp.status)) startLiveUpdates('mission', expId);
+            renderMissionState(live, exp);
+            if (['running', 'queued', 'initializing', 'paused'].includes(exp.status)) startLiveUpdates('mission', expId);
         }
     } catch (err) {
         feedback(state.activeSection === 'mission' ? '#mission-feedback' : '#show-feedback', `Could not load experiment: ${err.message}`, true);
@@ -1370,6 +1513,10 @@ async function reloadExperimentsAndModels() {
         getDroneLabAnalyticsOverview().catch(() => null),
     ]);
     state.experiments = experiments;
+    const validIds = new Set(experiments.map(e => e.experimentId));
+    [...state.analyticsSelectedIds].forEach(id => {
+        if (!validIds.has(id)) state.analyticsSelectedIds.delete(id);
+    });
     state.showModels = showModels;
     state.missionModels = missionModels;
     state.analyticsOverview = overview;
@@ -1398,6 +1545,12 @@ async function selectShowEnvironment(id) {
 }
 
 async function selectShow(id) {
+    if (state.showExperiment && state.showExperiment.targetId !== id) {
+        stopLiveUpdates('show');
+        state.showExperiment = null;
+        state.showLiveState = null;
+        renderShowMonitor(null, null);
+    }
     if (!id) {
         state.show = null;
         $('#show-viewport-empty').hidden = false;
@@ -1439,6 +1592,10 @@ async function selectMissionEnvironment(id) {
 
 async function selectMission(id) {
     stopLiveUpdates('mission');
+    if (state.missionExperiment && state.missionExperiment.targetId !== id) {
+        state.missionExperiment = null;
+        state.missionLiveState = null;
+    }
     if (!id) {
         state.mission = null;
         state.missionEnvironment = null;
@@ -1521,6 +1678,8 @@ function bindEvents() {
             if (ppoRadio) ppoRadio.checked = true;
             $('#show-ppo-config').hidden = false;
             if ($('#show-ppo-mode').value === 'evaluate') $('#show-ppo-mode').value = 'train';
+        } else if (document.querySelector('input[name="show-algorithm"]:checked')?.value === 'ppo') {
+            $('#show-ppo-mode').value = 'evaluate';
         }
         renderShowSetup();
     });
@@ -1533,8 +1692,13 @@ function bindEvents() {
     $('#show-model-select')?.addEventListener('change', renderShowSetup);
     $('#show-speed')?.addEventListener('change', event => { state.showSpeed = Number(event.target.value) || 1; });
     document.querySelectorAll('input[name="show-algorithm"]').forEach(inp => inp.addEventListener('change', event => {
-        $('#show-ppo-config').hidden = event.target.value !== 'ppo';
-        if (event.target.value === 'baseline') $('#show-experiment-mode').value = 'evaluation';
+        const isPpo = event.target.value === 'ppo';
+        $('#show-ppo-config').hidden = !isPpo;
+        if (!isPpo) {
+            $('#show-experiment-mode').value = 'evaluation';
+        } else {
+            $('#show-experiment-mode').value = $('#show-ppo-mode')?.value === 'evaluate' ? 'evaluation' : 'training';
+        }
         renderShowSetup();
     }));
 
@@ -1576,6 +1740,8 @@ function bindEvents() {
             if (ppoRadio) ppoRadio.checked = true;
             $('#mission-ppo-config').hidden = false;
             if ($('#mission-ppo-mode').value === 'evaluate') $('#mission-ppo-mode').value = 'train';
+        } else if (document.querySelector('input[name="mission-algorithm"]:checked')?.value === 'ppo') {
+            $('#mission-ppo-mode').value = 'evaluate';
         }
         renderMissionSetup();
     });
@@ -1591,8 +1757,13 @@ function bindEvents() {
         state.missionViewport?.setPlaybackSpeed(state.missionSpeed);
     });
     document.querySelectorAll('input[name="mission-algorithm"]').forEach(inp => inp.addEventListener('change', event => {
-        $('#mission-ppo-config').hidden = event.target.value !== 'ppo';
-        if (event.target.value === 'baseline') $('#mission-experiment-mode').value = 'evaluation';
+        const isPpo = event.target.value === 'ppo';
+        $('#mission-ppo-config').hidden = !isPpo;
+        if (!isPpo) {
+            $('#mission-experiment-mode').value = 'evaluation';
+        } else {
+            $('#mission-experiment-mode').value = $('#mission-ppo-mode')?.value === 'evaluate' ? 'evaluation' : 'training';
+        }
         renderMissionSetup();
     }));
 
@@ -1644,7 +1815,23 @@ function bindEvents() {
         const delBtn = event.target.closest('[data-exp-delete]');
         if (delBtn) {
             try {
-                await deleteDroneLabExperiment(delBtn.dataset.expDelete);
+                const delId = delBtn.dataset.expDelete;
+                await deleteDroneLabExperiment(delId);
+                state.analyticsSelectedIds.delete(delId);
+                if (state.showExperiment?.experimentId === delId) {
+                    stopLiveUpdates('show');
+                    state.showExperiment = null;
+                    state.showLiveState = null;
+                    renderShowMonitor(null, null);
+                    renderShowResults(null);
+                    renderShowControlsState();
+                }
+                if (state.missionExperiment?.experimentId === delId) {
+                    stopLiveUpdates('mission');
+                    state.missionExperiment = null;
+                    state.missionLiveState = null;
+                    renderMissionState(null, null);
+                }
                 await reloadExperimentsAndModels();
             } catch (err) {
                 feedback(state.activeSection === 'mission' ? '#mission-feedback' : '#show-feedback', err.message, true);

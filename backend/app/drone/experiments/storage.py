@@ -104,6 +104,22 @@ class DroneExperimentStore:
             self._write_raw(records)
             return dict(record)
 
+    def update(self, experiment_id: str, patch: dict[str, Any]) -> Optional[dict[str, Any]]:
+        """Atomically patch an existing experiment record under lock."""
+        with self._lock:
+            records = self._read_raw()
+            target_idx = next(
+                (idx for idx, item in enumerate(records) if item.get("experimentId") == experiment_id),
+                None,
+            )
+            if target_idx is None:
+                return None
+            updated = dict(records[target_idx])
+            updated.update(patch)
+            records[target_idx] = updated
+            self._write_raw(records)
+            return dict(updated)
+
     def delete(self, experiment_id: str) -> bool:
         with self._lock:
             records = self._read_raw()

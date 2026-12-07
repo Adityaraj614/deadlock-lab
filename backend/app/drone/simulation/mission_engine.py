@@ -126,11 +126,12 @@ class MissionExperimentSimulation:
                     cur = (sx, self.sar.flight_altitude, sz)
                     wp_count += 1
             if self.sar.return_home and drone.zone_queue:
-                ret = self.sar.nav_grid.find_path(cur[0], cur[2], drone.start_position["x"], drone.start_position["z"])
-                for wx, wz in ret:
-                    dist_sum += math.sqrt((wx - cur[0]) ** 2 + (drone.start_position["y"] - cur[1]) ** 2 + (wz - cur[2]) ** 2)
-                    cur = (wx, drone.start_position["y"], wz)
-                    wp_count += 1
+                if math.hypot(drone.start_position["x"] - cur[0], drone.start_position["z"] - cur[2]) > 1.2:
+                    ret = self.sar.nav_grid.find_path(cur[0], cur[2], drone.start_position["x"], drone.start_position["z"])
+                    for wx, wz in ret:
+                        dist_sum += math.sqrt((wx - cur[0]) ** 2 + (drone.start_position["y"] - cur[1]) ** 2 + (wz - cur[2]) ** 2)
+                        cur = (wx, drone.start_position["y"], wz)
+                        wp_count += 1
         return max(1, wp_count), max(1.0, dist_sum)
 
     def _positions_array(self) -> np.ndarray:
@@ -318,9 +319,15 @@ class MissionExperimentSimulation:
         if normalized_actions is None:
             actions = self.baseline_actions()
         else:
-            actions = np.clip(np.asarray(normalized_actions, dtype=np.float64), -1.0, 1.0)
-            if actions.shape != (self.fleet_size, MISSION_ACTION_DIM):
-                raise ValueError(f"Expected actions shape {(self.fleet_size, MISSION_ACTION_DIM)}, got {actions.shape}")
+            raw_actions = np.nan_to_num(
+                np.asarray(normalized_actions, dtype=np.float64),
+                nan=0.0,
+                posinf=1.0,
+                neginf=-1.0,
+            )
+            if raw_actions.shape != (self.fleet_size, MISSION_ACTION_DIM):
+                raise ValueError(f"Expected actions shape {(self.fleet_size, MISSION_ACTION_DIM)}, got {raw_actions.shape}")
+            actions = np.clip(raw_actions, -1.0, 1.0)
 
         prev_pos = self._positions_array()
         desired_vel = np.zeros((self.fleet_size, 3), dtype=np.float64)
