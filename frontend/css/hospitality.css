@@ -975,7 +975,7 @@
 .experiment-monitor,
 .experiment-results-area,
 .experiment-history-layout .experiment-panel { margin: 0; padding: 1rem; background: var(--bg-card); border: 1px solid var(--border-default); border-radius: 7px; }
-.experiment-config-grid { display: grid; grid-template-columns: minmax(250px, 2fr) repeat(4, minmax(105px, 1fr)) minmax(180px, 1.2fr); gap: 0.75rem; margin-top: 0.9rem; }
+.experiment-config-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.85rem 0.75rem; margin-top: 0.9rem; }
 .experiment-field { min-width: 0; }
 .experiment-field label,
 .experiment-field-label { display: flex; justify-content: space-between; gap: 0.4rem; margin-bottom: 0.32rem; color: var(--text-secondary); font-size: 0.62rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
@@ -986,16 +986,17 @@
 .experiment-field input:focus,
 .experiment-field select:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 2px rgba(212, 173, 98, 0.12); }
 .experiment-strategies { margin-top: 0.95rem; padding-top: 0.8rem; border-top: 1px solid var(--border-default); }
-.strategy-chips { display: grid; grid-template-columns: repeat(5, minmax(110px, 1fr)); gap: 0.5rem; }
-.strategy-chip { display: flex; flex-direction: column; min-width: 0; padding: 0.65rem 0.7rem; color: var(--text-secondary); background: var(--bg-primary); border: 1px solid var(--border-default); border-radius: 5px; cursor: pointer; transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease; }
+.strategy-chips { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.55rem; }
+.strategy-chip { display: flex; flex-direction: column; justify-content: flex-start; min-width: 0; min-height: 64px; padding: 0.65rem 0.7rem; box-sizing: border-box; color: var(--text-secondary); background: var(--bg-primary); border: 1px solid var(--border-default); border-radius: 5px; cursor: pointer; transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease; }
 .strategy-chip:hover,
 .strategy-chip.is-selected { color: var(--gold-light); background: rgba(212, 173, 98, 0.1); border-color: rgba(212, 173, 98, 0.65); }
 .strategy-chip input { position: absolute; opacity: 0; pointer-events: none; }
 .strategy-chip span { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; }
 .strategy-chip small { margin-top: 0.2rem; color: var(--text-secondary); font-size: 0.6rem; }
 .strategy-chip.is-selected small { color: var(--gold-light); }
-.experiment-config-footer { margin-top: 1rem; padding-top: 0.75rem; border-top: 1px solid var(--border-default); color: var(--text-secondary); font-size: 0.68rem; }
-.experiment-run { min-width: 160px; margin-left: auto; }
+.experiment-config-footer { align-items: center; margin-top: 1rem; padding-top: 0.75rem; border-top: 1px solid var(--border-default); color: var(--text-secondary); font-size: 0.68rem; }
+.experiment-config-footer > span { min-width: 0; line-height: 1.45; }
+.experiment-run { flex: 0 0 auto; min-width: 160px; margin-left: auto; }
 .experiment-run span { margin-left: 0.35rem; font-size: 1rem; }
 
 .experiment-monitor { background: linear-gradient(105deg, rgba(212, 173, 98, 0.08), var(--bg-card) 42%); }
@@ -1092,5 +1093,6 @@
 .strategy-dot.strategy-full { background: #d4b475; }.strategy-dot.strategy-priority { background: #60a5fa; }.strategy-dot.strategy-reservation { background: #34d399; }.strategy-dot.strategy-deadlock { background: #c084fc; }.strategy-dot.strategy-rl { background: #f59e0b; }
 .history-status.is-complete { color: #34d399; }.history-status.is-partial { color: #fbbf24; }
 
-@media (max-width: 1100px) { .experiment-config-grid { grid-template-columns: repeat(3, minmax(130px, 1fr)); }.experiment-scenario-field { grid-column: span 2; }.experiment-summary { grid-template-columns: repeat(3, 1fr); } .experiment-results-grid, .experiment-history-layout, .monitor-layout { grid-template-columns: 1fr; } }
-@media (max-width: 650px) { .experiments-header { flex-direction: column; }.experiment-config-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }.experiment-scenario-field { grid-column: 1 / -1; }.strategy-chips { grid-template-columns: repeat(2, 1fr); }.experiment-summary { grid-template-columns: repeat(2, 1fr); }.experiment-config-footer { align-items: flex-start; flex-direction: column; }.experiment-run { width: 100%; margin-left: 0; }.history-row { grid-template-columns: 1fr auto; }.history-strategies { grid-column: 1; }.history-status { grid-column: 2; grid-row: 1 / span 2; }.scenario-result-header { flex-direction: column; }.scenario-result-summary { align-items: flex-start; text-align: left; }.experiment-inline-status { grid-template-columns: 1fr auto; }.experiment-inline-status .progress-copy { grid-column: 1 / -1; }.experiment-inline-progress { grid-column: 1; }.experiment-inline-context { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1100px) { .strategy-chips { grid-template-columns: repeat(3, minmax(0, 1fr)); }.experiment-summary { grid-template-columns: repeat(3, 1fr); } .experiment-results-grid, .experiment-history-layout, .monitor-layout { grid-template-columns: 1fr; } }
+@media (max-width: 650px) { .experiments-header { flex-direction: column; }.experiment-config-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }.strategy-chips { grid-template-columns: repeat(2, minmax(0, 1fr)); }.experiment-summary { grid-template-columns: repeat(2, 1fr); }.experiment-config-footer { align-items: stretch; flex-direction: column; }.experiment-config-footer > span { width: 100%; }.experiment-run { width: 100%; margin-left: 0; }.history-row { grid-template-columns: 1fr auto; }.history-strategies { grid-column: 1; }.history-status { grid-column: 2; grid-row: 1 / span 2; }.scenario-result-header { flex-direction: column; }.scenario-result-summary { align-items: flex-start; text-align: left; }.experiment-inline-status { grid-template-columns: 1fr auto; }.experiment-inline-status .progress-copy { grid-column: 1 / -1; }.experiment-inline-progress { grid-column: 1; }.experiment-inline-context { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 420px) { .experiment-config-grid, .strategy-chips { grid-template-columns: 1fr; } }

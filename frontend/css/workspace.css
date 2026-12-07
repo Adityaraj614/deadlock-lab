@@ -373,6 +373,7 @@ body {
 }
 
 .main-simulation .canvas-wrapper {
+    position: relative;
     width: 100%;
     aspect-ratio: 3/2;
     background-color: var(--bg-primary);
@@ -391,10 +392,33 @@ body {
     height: auto;
 }
 
-.empty-state {
+.canvas-wrapper .empty-state {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: min(72%, 380px);
+    transform: translate(-50%, -50%);
     text-align: center;
-    padding: 2rem;
+    padding: 1rem 1.25rem;
+    border: 1px solid rgba(212, 173, 98, 0.22);
+    border-radius: 3px;
+    background: rgba(16, 16, 16, 0.72);
+    box-sizing: border-box;
     color: var(--text-secondary);
+    pointer-events: none;
+}
+
+.canvas-wrapper .empty-state h3 {
+    margin: 0 0 .4rem;
+    color: var(--gold-light);
+    font-size: 1rem;
+    font-weight: 500;
+}
+
+.canvas-wrapper .empty-state p {
+    margin: 0;
+    font-size: .8rem;
+    line-height: 1.5;
 }
 
 .empty-state svg {

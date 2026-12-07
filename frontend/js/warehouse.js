@@ -771,6 +771,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     initializeScenarioBuilder();
     populateCustomScenarioDropdown();
+    clearSimulationDisplay();
 });
 
 function showView(view) {
@@ -1108,7 +1109,7 @@ function renderState(state) {
     const context = canvas?.getContext('2d');
     if (!canvas || !context) return;
 
-    const cell = Math.max(28, Math.min(48, Math.floor(640 / Math.max(width, height))));
+    const cell = getGridCellSize(canvas, width, height);
     canvas.width = width * cell;
     canvas.height = height * cell;
     context.fillStyle = '#090909';
@@ -1132,14 +1133,7 @@ function renderState(state) {
         context.fillText(agent.id.slice(-1), centerX, centerY);
     });
 
-    context.strokeStyle = '#303030';
-    context.lineWidth = 1;
-    for (let x = 0; x <= width; x += 1) {
-        context.beginPath(); context.moveTo(x * cell, 0); context.lineTo(x * cell, canvas.height); context.stroke();
-    }
-    for (let y = 0; y <= height; y += 1) {
-        context.beginPath(); context.moveTo(0, y * cell); context.lineTo(canvas.width, y * cell); context.stroke();
-    }
+    drawGrid(context, width, height, cell);
 
     document.getElementById('empty-state').style.display = 'none';
     document.getElementById('scenario-name').textContent = state.scenario || 'Warehouse';
@@ -1163,12 +1157,41 @@ function renderState(state) {
     updateMetrics(state.metrics || {});
 }
 
-function clearSimulationDisplay() {
+function getGridCellSize(canvas, width, height) {
+    const wrapper = canvas.closest('.canvas-wrapper');
+    const availableWidth = (wrapper?.clientWidth || 760) * 0.86;
+    const availableHeight = (wrapper?.clientHeight || 500) * 0.86;
+    const footprint = Math.min(availableWidth, availableHeight);
+    return Math.max(32, Math.min(64, Math.floor(footprint / Math.max(width, height))));
+}
+
+function drawGrid(context, width, height, cell) {
+    context.strokeStyle = '#303030';
+    context.lineWidth = 1;
+    for (let x = 0; x <= width; x += 1) {
+        context.beginPath(); context.moveTo(x * cell, 0); context.lineTo(x * cell, height * cell); context.stroke();
+    }
+    for (let y = 0; y <= height; y += 1) {
+        context.beginPath(); context.moveTo(0, y * cell); context.lineTo(width * cell, y * cell); context.stroke();
+    }
+}
+
+function renderEmptyGrid() {
     const canvas = document.getElementById('warehouseCanvas');
     const context = canvas?.getContext('2d');
-    if (canvas && context) {
-        context.clearRect(0, 0, canvas.width, canvas.height);
-    }
+    if (!canvas || !context) return;
+    const width = 10;
+    const height = 10;
+    const cell = getGridCellSize(canvas, width, height);
+    canvas.width = width * cell;
+    canvas.height = height * cell;
+    context.fillStyle = '#090909';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    drawGrid(context, width, height, cell);
+}
+
+function clearSimulationDisplay() {
+    renderEmptyGrid();
     const emptyState = document.getElementById('empty-state');
     if (emptyState) emptyState.style.display = '';
     const scenarioName = document.getElementById('scenario-name');
