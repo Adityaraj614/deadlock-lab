@@ -213,11 +213,11 @@
                         <div class="experiment-strategies" aria-label="Compared strategies">
                             <span class="experiment-field-label">Strategies</span>
                             <div class="strategy-chips">
-                                <span class="strategy-chip">FULL</span>
-                                <span class="strategy-chip">PRIORITY</span>
-                                <span class="strategy-chip">RESERVATION</span>
-                                <span class="strategy-chip">DEADLOCK</span>
-                                <label class="strategy-chip strategy-toggle"><input type="checkbox" id="experiment-include-rl" checked> RL</label>
+                                <button class="strategy-chip is-selected" type="button" data-strategy="full" aria-pressed="true" aria-disabled="true"><span>FULL</span><small>Baseline</small></button>
+                                <button class="strategy-chip is-selected" type="button" data-strategy="priority" aria-pressed="true" aria-disabled="true"><span>PRIORITY</span><small>Priority</small></button>
+                                <button class="strategy-chip is-selected" type="button" data-strategy="reservation" aria-pressed="true" aria-disabled="true"><span>RESERVATION</span><small>Reservations</small></button>
+                                <button class="strategy-chip is-selected" type="button" data-strategy="deadlock" aria-pressed="true" aria-disabled="true"><span>DEADLOCK</span><small>Recovery</small></button>
+                                <button class="strategy-chip is-selected" id="experiment-include-rl" type="button" data-strategy="rl" aria-pressed="true"><span>RL</span><small>Policy</small></button>
                             </div>
                         </div>
                         <button class="btn btn-primary experiment-run" id="run-comparison">Run Comparison</button>

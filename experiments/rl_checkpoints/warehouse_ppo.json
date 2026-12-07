@@ -2,162 +2,189 @@
   "model_id": "warehouse_ppo",
   "model_name": "warehouse_ppo",
   "scenario_name": "mixed",
-  "episode": 300,
-  "total_episodes": 300,
-  "total_timesteps": 41524,
+  "episode": 160,
+  "best_episode": 100,
+  "total_episodes": 160,
+  "total_timesteps": 25058,
   "hidden_dim": 128,
-  "obs_dim": 235,
+  "obs_dim": 251,
+  "critic_obs_dim": 259,
   "action_dim": 5,
-  "checkpoint_path": "experiments\\rl_checkpoints\\warehouse_ppo.pt",
-  "updated_at": "2026-12-02T19:15:41Z",
+  "device": "cuda",
+  "checkpoint_path": "C:\\Users\\kumar\\OneDrive\\Desktop\\NVIDIA\\deadlock-lab\\experiments\\rl_checkpoints\\warehouse_ppo.pt",
+  "updated_at": "2026-12-07T21:09:21Z",
   "latest_metrics": {
-    "episode": 300,
+    "episode": 160,
     "scenario": "head_on_bottleneck",
-    "episode_reward": -93.85,
-    "completion_rate": 50.0,
-    "completed_agents": 2,
+    "episode_reward": 28.6,
+    "episode_length": 59,
+    "steps": 59,
+    "completion_rate": 100.0,
+    "completed_agents": 4,
     "total_agents": 4,
-    "steps": 80,
-    "collisions": 133,
-    "deadlocks": 15,
-    "waiting_steps": 85,
-    "total_timesteps": 41524,
-    "policy_loss": -0.00166,
-    "value_loss": 29.62877,
-    "entropy": 1.16713
+    "collisions": 42,
+    "deadlocks": 10,
+    "deadlock_incidents": 10,
+    "waiting_steps": 54,
+    "successful_recoveries": 7,
+    "total_timesteps": 25058,
+    "elapsed_sec": 134.72,
+    "device": "cuda",
+    "policy_loss": -0.02186,
+    "value_loss": 8.62707,
+    "entropy": 1.08129
   },
   "eval_summary": {
     "overall": {
-      "avg_completion_rate": 75.0,
-      "avg_steps": 53.17,
-      "avg_reward": -111.7,
-      "avg_collisions": 98.33,
-      "avg_deadlocks": 21.5
+      "avg_completion_rate": 86.11,
+      "avg_steps": 36.5,
+      "avg_reward": -52.543,
+      "avg_collisions": 71.5,
+      "avg_deadlocks": 14.83,
+      "avg_recoveries": 1.83
     },
     "scenarios": {
       "simple_warehouse": {
         "avg_completion_rate": 100.0,
+        "avg_steps": 21.0,
+        "avg_reward": 37.69,
+        "avg_collisions": 10.0,
+        "avg_deadlocks": 1.0,
+        "avg_recoveries": 0.0,
+        "avg_path_length": 32.0,
+        "episodes": [
+          {
+            "completion_rate": 100.0,
+            "completed_agents": 2,
+            "total_agents": 2,
+            "steps": 21,
+            "reward": 37.69,
+            "collisions": 10,
+            "deadlocks": 1,
+            "deadlock_incidents": 1,
+            "successful_recoveries": 0,
+            "waiting_steps": 10,
+            "total_path_length": 32.0
+          }
+        ]
+      },
+      "narrow_corridor": {
+        "avg_completion_rate": 100.0,
         "avg_steps": 14.0,
-        "avg_reward": 39.8,
-        "avg_collisions": 0.0,
-        "avg_deadlocks": 0.0,
-        "avg_path_length": 28.0,
+        "avg_reward": 25.16,
+        "avg_collisions": 8.0,
+        "avg_deadlocks": 1.0,
+        "avg_recoveries": 1.0,
+        "avg_path_length": 18.0,
         "episodes": [
           {
             "completion_rate": 100.0,
             "completed_agents": 2,
             "total_agents": 2,
             "steps": 14,
-            "reward": 39.8,
-            "collisions": 0,
-            "deadlocks": 0,
-            "waiting_steps": 0,
-            "total_path_length": 28.0
-          }
-        ]
-      },
-      "narrow_corridor": {
-        "avg_completion_rate": 0.0,
-        "avg_steps": 80.0,
-        "avg_reward": -172.75,
-        "avg_collisions": 120.0,
-        "avg_deadlocks": 17.0,
-        "avg_path_length": 27.0,
-        "episodes": [
-          {
-            "completion_rate": 0.0,
-            "completed_agents": 0,
-            "total_agents": 2,
-            "steps": 80,
-            "reward": -172.75,
-            "collisions": 120,
-            "deadlocks": 17,
-            "waiting_steps": 120,
-            "total_path_length": 27.0
+            "reward": 25.16,
+            "collisions": 8,
+            "deadlocks": 1,
+            "deadlock_incidents": 1,
+            "successful_recoveries": 1,
+            "waiting_steps": 9,
+            "total_path_length": 18.0
           }
         ]
       },
       "congested_warehouse": {
         "avg_completion_rate": 100.0,
-        "avg_steps": 20.0,
-        "avg_reward": 69.6,
+        "avg_steps": 24.0,
+        "avg_reward": 78.79,
         "avg_collisions": 0.0,
         "avg_deadlocks": 0.0,
-        "avg_path_length": 56.0,
-        "episodes": [
-          {
-            "completion_rate": 100.0,
-            "completed_agents": 4,
-            "total_agents": 4,
-            "steps": 20,
-            "reward": 69.6,
-            "collisions": 0,
-            "deadlocks": 0,
-            "waiting_steps": 0,
-            "total_path_length": 56.0
-          }
-        ]
-      },
-      "head_on_bottleneck": {
-        "avg_completion_rate": 100.0,
-        "avg_steps": 74.0,
-        "avg_reward": -164.45,
-        "avg_collisions": 134.0,
-        "avg_deadlocks": 35.0,
-        "avg_path_length": 62.0,
-        "episodes": [
-          {
-            "completion_rate": 100.0,
-            "completed_agents": 4,
-            "total_agents": 4,
-            "steps": 74,
-            "reward": -164.45,
-            "collisions": 134,
-            "deadlocks": 35,
-            "waiting_steps": 134,
-            "total_path_length": 62.0
-          }
-        ]
-      },
-      "four_way_intersection": {
-        "avg_completion_rate": 100.0,
-        "avg_steps": 51.0,
-        "avg_reward": -132.4,
-        "avg_collisions": 115.0,
-        "avg_deadlocks": 29.0,
+        "avg_recoveries": 0.0,
         "avg_path_length": 60.0,
         "episodes": [
           {
             "completion_rate": 100.0,
             "completed_agents": 4,
             "total_agents": 4,
-            "steps": 51,
-            "reward": -132.4,
-            "collisions": 115,
-            "deadlocks": 29,
-            "waiting_steps": 115,
+            "steps": 24,
+            "reward": 78.79,
+            "collisions": 0,
+            "deadlocks": 0,
+            "deadlock_incidents": 0,
+            "successful_recoveries": 0,
+            "waiting_steps": 0,
             "total_path_length": 60.0
           }
         ]
       },
-      "double_bay_corridor": {
-        "avg_completion_rate": 50.0,
-        "avg_steps": 80.0,
-        "avg_reward": -310.0,
-        "avg_collisions": 221.0,
-        "avg_deadlocks": 48.0,
-        "avg_path_length": 157.0,
+      "head_on_bottleneck": {
+        "avg_completion_rate": 100.0,
+        "avg_steps": 51.0,
+        "avg_reward": -80.6,
+        "avg_collisions": 99.0,
+        "avg_deadlocks": 21.0,
+        "avg_recoveries": 5.0,
+        "avg_path_length": 52.0,
         "episodes": [
           {
-            "completion_rate": 50.0,
-            "completed_agents": 3,
+            "completion_rate": 100.0,
+            "completed_agents": 4,
+            "total_agents": 4,
+            "steps": 51,
+            "reward": -80.6,
+            "collisions": 99,
+            "deadlocks": 21,
+            "deadlock_incidents": 21,
+            "successful_recoveries": 5,
+            "waiting_steps": 107,
+            "total_path_length": 52.0
+          }
+        ]
+      },
+      "four_way_intersection": {
+        "avg_completion_rate": 100.0,
+        "avg_steps": 29.0,
+        "avg_reward": 29.54,
+        "avg_collisions": 40.0,
+        "avg_deadlocks": 6.0,
+        "avg_recoveries": 2.0,
+        "avg_path_length": 52.0,
+        "episodes": [
+          {
+            "completion_rate": 100.0,
+            "completed_agents": 4,
+            "total_agents": 4,
+            "steps": 29,
+            "reward": 29.54,
+            "collisions": 40,
+            "deadlocks": 6,
+            "deadlock_incidents": 6,
+            "successful_recoveries": 2,
+            "waiting_steps": 44,
+            "total_path_length": 52.0
+          }
+        ]
+      },
+      "double_bay_corridor": {
+        "avg_completion_rate": 16.67,
+        "avg_steps": 80.0,
+        "avg_reward": -405.84,
+        "avg_collisions": 272.0,
+        "avg_deadlocks": 60.0,
+        "avg_recoveries": 3.0,
+        "avg_path_length": 93.0,
+        "episodes": [
+          {
+            "completion_rate": 16.67,
+            "completed_agents": 1,
             "total_agents": 6,
             "steps": 80,
-            "reward": -310.0,
-            "collisions": 221,
-            "deadlocks": 48,
-            "waiting_steps": 221,
-            "total_path_length": 157.0
+            "reward": -405.84,
+            "collisions": 272,
+            "deadlocks": 60,
+            "deadlock_incidents": 60,
+            "successful_recoveries": 3,
+            "waiting_steps": 328,
+            "total_path_length": 93.0
           }
         ]
       }
@@ -166,7 +193,7 @@
   "config": {
     "model_name": "warehouse_ppo",
     "scenario_name": "mixed",
-    "total_episodes": 300,
+    "total_episodes": 160,
     "max_steps_per_episode": 80,
     "rollout_min_transitions": 512,
     "learning_rate": 0.0005,
@@ -181,6 +208,8 @@
     "hidden_dim": 128,
     "seed": 42,
     "save_interval": 50,
-    "checkpoint_dir": "experiments/rl_checkpoints"
+    "device": "auto",
+    "lr_schedule": "linear",
+    "checkpoint_dir": "C:\\Users\\kumar\\OneDrive\\Desktop\\NVIDIA\\deadlock-lab\\experiments\\rl_checkpoints"
   }
 }

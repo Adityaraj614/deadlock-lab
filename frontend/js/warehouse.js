@@ -754,6 +754,13 @@ document.addEventListener('DOMContentLoaded', () => {
         item.addEventListener('click', () => showView(item.dataset.view));
     });
     document.getElementById('run-comparison')?.addEventListener('click', handleRunComparison);
+    document.querySelectorAll('.strategy-chip[data-strategy="rl"]').forEach(card => {
+        card.addEventListener('click', () => {
+            const selected = card.getAttribute('aria-pressed') === 'true';
+            card.setAttribute('aria-pressed', String(!selected));
+            card.classList.toggle('is-selected', !selected);
+        });
+    });
     document.getElementById('rl-train-btn')?.addEventListener('click', handleStartRlTraining);
     document.getElementById('rl-stop-btn')?.addEventListener('click', handleStopRlTraining);
     document.getElementById('rl-eval-btn')?.addEventListener('click', handleEvaluateRl);
@@ -919,7 +926,7 @@ async function handleRunComparison() {
     if (experimentRunning) return;
     const scenario = document.getElementById('experiment-scenario')?.value;
     if (!scenario) return;
-    const includeRl = Boolean(document.getElementById('experiment-include-rl')?.checked);
+    const includeRl = document.getElementById('experiment-include-rl')?.getAttribute('aria-pressed') === 'true';
     experimentStrategies = includeRl ? [...baseExperimentStrategies, 'rl'] : [...baseExperimentStrategies];
 
     experimentRunning = true;

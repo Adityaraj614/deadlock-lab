@@ -1188,18 +1188,59 @@ body {
 }
 
 .strategy-chips {
-    display: flex;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 0.35rem;
-    flex-wrap: wrap;
+}
+
+.experiment-strategies {
+    flex: 1 1 460px;
+    min-width: 0;
 }
 
 .strategy-chip {
+    appearance: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 96px;
+    min-height: 64px;
+    box-sizing: border-box;
+    background: var(--bg-primary);
+    text-align: left;
+    cursor: pointer;
+    font: inherit;
     color: var(--gold-light);
     border: 1px solid rgba(198, 161, 91, 0.45);
-    border-radius: 999px;
-    padding: 0.42rem 0.6rem;
+    border-radius: 5px;
+    padding: 0.55rem 0.7rem;
     font-size: 0.68rem;
     letter-spacing: 0.04em;
+    transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease;
+}
+
+.strategy-chip:hover,
+.strategy-chip:focus-visible,
+.strategy-chip.is-selected {
+    color: var(--gold-light);
+    background: rgba(198, 161, 91, 0.1);
+    border-color: var(--gold);
+    box-shadow: 0 0 12px rgba(198, 161, 91, 0.14);
+}
+
+.strategy-chip[aria-disabled="true"] {
+    cursor: default;
+}
+
+.strategy-chip small {
+    margin-top: 0.25rem;
+    color: var(--text-secondary);
+    font-size: 0.6rem;
+    letter-spacing: 0;
+}
+
+.strategy-chip.is-selected small {
+    color: var(--gold-light);
 }
 
 .experiment-run {
@@ -1210,6 +1251,18 @@ body {
 .experiment-run:disabled {
     opacity: 0.55;
     cursor: wait;
+}
+
+@media (max-width: 1100px) {
+    .experiment-strategies .strategy-chips { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (max-width: 650px) {
+    .experiment-strategies .strategy-chips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 420px) {
+    .experiment-strategies .strategy-chips { grid-template-columns: 1fr; }
 }
 
 .experiment-progress {
