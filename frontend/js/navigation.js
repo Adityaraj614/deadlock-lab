@@ -31,7 +31,7 @@ export function init() {
     setupCardHandlers();
 
     // Check backend connection
-    checkConnection();
+    checkConnection().then(updateConnectionStatus).catch(updateConnectionStatus);
 
     // Update UI based on connection status
     updateConnectionStatus();
@@ -58,6 +58,10 @@ export function init() {
  * Set up event handlers for homepage module cards.
  */
 function setupCardHandlers() {
+    // The homepage command deck owns preview/selection clicks and delegates launch
+    // actions back to the route functions exported by this module.
+    if (document.querySelector('.labs-command-deck')) return;
+
     // Warehouse Lab card - always active/functional
     const warehouseCard = document.getElementById('warehouse-card');
     if (warehouseCard) {
@@ -130,7 +134,7 @@ export function navigateToHospitalityLab() {
 /**
  * Show the Coming Soon modal for a module.
  */
-function showComingSoon(moduleId) {
+export function showComingSoon(moduleId) {
     const moduleNames = {
         drone: 'Drone Studio',
         hospitality: 'Hospitality Lab',
@@ -194,18 +198,14 @@ function updateActiveModule() {
  * Warehouse page manages its own status display.
  */
 function updateConnectionStatus() {
-    const statusIndicator = document.querySelector('.api-status');
-    if (!statusIndicator) return;
+    const statusDot = document.getElementById('api-status');
+    const statusText = document.getElementById('api-status-text');
+    if (!statusDot) return;
 
-    if (getConnectionStatus() === 'connected') {
-        statusIndicator.classList.remove('disconnected');
-        statusIndicator.classList.add('connected');
-        statusIndicator.textContent = 'Connected';
-    } else {
-        statusIndicator.classList.remove('connected');
-        statusIndicator.classList.add('disconnected');
-        statusIndicator.textContent = 'Disconnected';
-    }
+    const connected = getConnectionStatus() === 'connected';
+    statusDot.classList.toggle('connected', connected);
+    statusDot.classList.toggle('disconnected', !connected);
+    if (statusText) statusText.textContent = connected ? 'Connected' : 'Disconnected';
 }
 
 /**

@@ -4,6 +4,8 @@ import { CameraManager } from './core/camera-manager.js';
 import { createControls } from './core/controls-manager.js';
 import { ShowSimulation } from './show/show-simulation.js';
 import { EnvironmentManager } from './environment/environment-manager.js';
+import { AssetManager } from './environment/asset-manager.js';
+import { applyRecordToMesh, createObjectMesh } from './environment/object-factory.js';
 import { MissionViewport } from './missions/mission-viewport.js';
 import {
     checkConnection,
@@ -58,6 +60,7 @@ const state = {
     showControls: null,
     showSimulation: null,
     showEnvironmentManager: null,
+    showAssetManager: null,
     showEnvironmentObjects: null,
     showSpeed: 1,
     showExperiment: null,
@@ -319,6 +322,7 @@ function setupShowViewport() {
         { minDistance: 3, maxDistance: 240, minPolarAngle: 0.05, maxPolarAngle: Math.PI * 0.9 }
     );
     state.showEnvironmentManager = new EnvironmentManager(scene);
+    state.showAssetManager = new AssetManager();
     state.showSimulation = new ShowSimulation(scene);
 
     if (typeof ResizeObserver === 'function') {
@@ -340,6 +344,11 @@ function setupShowViewport() {
         requestAnimationFrame(loop);
     };
     loop();
+}
+
+function removeViewportOverlays() {
+    $('#show-viewport-empty')?.remove();
+    $('#mission-viewport-empty')?.remove();
 }
 
 function ensureShowViewport() {
@@ -371,24 +380,27 @@ function renderShowEnvironment(environment) {
     clearShowEnvironmentObjects();
     const group = new THREE.Group();
     group.name = 'show-environment-objects';
-    (environment.objects || [])
-        .filter(item => item.visible !== false && item.position && item.dimensions)
-        .forEach(item => {
-            const d = item.dimensions;
-            const color = item.category === 'restricted' ? 0xd97777 : item.category === 'obstacle' ? 0xf0b45a : 0x52636b;
-            const mat = new THREE.MeshBasicMaterial({
-                color,
-                transparent: true,
-                opacity: item.category === 'restricted' || item.category === 'obstacle' ? 0.36 : 0.2,
-                wireframe: true,
-            });
-            const h = Math.max(0.2, Number(d.height) || 1);
-            const mesh = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.2, Number(d.width) || 1), h, Math.max(0.2, Number(d.depth) || 1)), mat);
-            mesh.position.set(Number(item.position.x) || 0, (Number(item.position.y) || 0) + (item.assetId ? h / 2 : 0), Number(item.position.z) || 0);
-            group.add(mesh);
-        });
+    const records = (environment.objects || []).filter(item => item.visible !== false && item.position && item.dimensions);
+    records.forEach(record => group.add(createObjectMesh(record, state.showAssetManager)));
     state.showEnvironmentObjects = group;
     state.showEnvironmentManager.group.parent?.add(group);
+    records.filter(record => record.assetId).forEach(async record => {
+        const placeholder = group.children.find(child => child.userData.objectId === record.id);
+        try {
+            const model = await state.showAssetManager.hydrate(record, placeholder);
+            applyRecordToMesh(model, record);
+        } catch (error) {
+            if (placeholder?.parent) {
+                const failed = state.showAssetManager.createErrorPlaceholder(record, error.message);
+                failed.position.copy(placeholder.position);
+                failed.rotation.copy(placeholder.rotation);
+                failed.scale.copy(placeholder.scale);
+                placeholder.removeFromParent();
+                group.add(failed);
+            }
+            feedback('#show-feedback', `Asset warning: ${record.name || record.assetId} could not be loaded (${error.message}).`, true);
+        }
+    });
 }
 
 function loadShowIntoPreview(show) {
@@ -409,12 +421,16 @@ function loadShowIntoPreview(show) {
 function renderShowDetails(show) {
     const timeline = show?.formations || show?.timeline || [];
     $('#show-viewport-title').textContent = show?.name || 'No show loaded';
+    const firstFormation = timeline[0];
+    $('#show-formation').textContent = firstFormation?.name || firstFormation?.type || (show ? 'Ready' : '—');
+    $('#show-fleet').textContent = firstFormation?.count ? `${firstFormation.count} DRONES` : (show ? 'Unavailable' : '—');
+    $('#show-playback-state').textContent = show ? 'Ready' : 'Preview only';
     if ($('#show-sequence')) {
         $('#show-sequence').innerHTML = timeline.length
             ? timeline.map((item, idx) => `<div><strong>${String(idx + 1).padStart(2, '0')} · ${escapeHtml(item.name || item.type || 'Formation')}</strong><span>${escapeHtml(item.count || 0)} drones · hold ${escapeHtml(item.duration || 0)}s${idx < timeline.length - 1 ? ` · transition ${escapeHtml(item.transition || 3)}s` : ''}</span></div>`).join('')
             : '<div class="empty-state">This saved show has no formations.</div>';
     }
-    $('#show-viewport-empty').hidden = Boolean(show);
+    $('#show-viewport-empty')?.remove();
 }
 
 function renderShowPreviewPlayback() {
@@ -1298,32 +1314,19 @@ function renderOverview() {
         ...state.shows.slice(0, 2).map(s => `<div><strong>Show · ${escapeHtml(s.name)}</strong><span>${escapeHtml((s.formations || []).length)} formations</span></div>`),
         ...state.missions.slice(0, 2).map(m => `<div><strong>Mission · ${escapeHtml(m.name)}</strong><span>${escapeHtml(m.type || 'Search & Rescue')} · ${(m.drones || []).length} drones</span></div>`),
     ];
-    $('#recent-activity-count').textContent = `${activity.length} item${activity.length === 1 ? '' : 's'}`;
-    $('#overview-operations').innerHTML = activity.join('') || '<div class="empty-state">No saved operations or experiments yet.</div>';
+    if ($('#recent-activity-count')) $('#recent-activity-count').textContent = `${activity.length} item${activity.length === 1 ? '' : 's'}`;
+    if ($('#overview-operations')) $('#overview-operations').innerHTML = activity.join('') || '<div class="empty-state">No saved operations or experiments yet.</div>';
 }
 
 function renderLatestTrackAnalyticsCards() {
-    const latestShow = state.experiments.find(e => e.track === 'show' && e.status === 'completed' && e.metrics);
-    const sm = latestShow?.metrics || {};
-    $('#analytics-show-metrics').innerHTML = latestShow ? [
-        metric('Latest Run', latestShow.name),
-        metric('Formation accuracy', fmtNum(sm.formationAccuracy, 1, '%')),
-        metric('Transition completion', fmtNum(sm.transitionCompletion, 1, '%')),
-        metric('Collision events', sm.collisionEvents ?? 0),
-        metric('Minimum separation', fmtNum(sm.minSeparation, 2, 'm')),
-        metric('Trajectory smoothness', fmtNum(sm.trajectorySmoothness, 1, '%')),
-    ].join('') : [metric('Status', 'No completed Show experiment yet')].join('');
-
-    const latestMission = state.experiments.find(e => e.track === 'mission' && e.status === 'completed' && e.metrics);
-    const mm = latestMission?.metrics || {};
-    $('#analytics-mission-metrics').innerHTML = latestMission ? [
-        metric('Latest Run', latestMission.name),
-        metric('Mission success', fmtNum(mm.missionSuccessRate, 1, '%')),
-        metric('Waypoint completion', fmtNum(mm.waypointCompletion, 1, '%')),
-        metric('Execution time', fmtNum(mm.executionTime, 1, 's')),
-        metric('Path efficiency', fmtNum(mm.pathEfficiency, 1, '%')),
-        metric('Collision count', mm.collisionCount ?? 0),
-    ].join('') : [metric('Status', 'No completed Mission experiment yet')].join('');
+    const track = state.analyticsTrack;
+    const latest = state.experiments.find(e => e.track === track && e.status === 'completed' && e.metrics);
+    const metrics = latest?.metrics || {};
+    const values = track === 'show'
+        ? [metric('Latest run', latest?.name || 'No completed Show experiment yet'), metric('Formation accuracy', fmtNum(metrics.formationAccuracy, 1, '%')), metric('Formation completion', fmtNum(metrics.formationCompletion, 1, '%')), metric('Transition completion', fmtNum(metrics.transitionCompletion, 1, '%')), metric('Transition duration', fmtNum(metrics.transitionDuration, 1, 's')), metric('Collision events', metrics.collisionEvents ?? 'Unavailable'), metric('Minimum separation', fmtNum(metrics.minSeparation, 2, 'm')), metric('Trajectory smoothness', fmtNum(metrics.trajectorySmoothness, 1, '%')), metric('Episode reward', fmtNum(metrics.episodeReward, 2))]
+        : [metric('Latest run', latest?.name || 'No completed Mission experiment yet'), metric('Mission success', fmtNum(metrics.missionSuccessRate, 1, '%')), metric('Task completion', fmtNum(metrics.taskCompletion, 1, '%')), metric('Waypoint completion', fmtNum(metrics.waypointCompletion, 1, '%')), metric('Execution time', fmtNum(metrics.executionTime, 1, 's')), metric('Distance travelled', fmtNum(metrics.distanceTravelled, 1, 'm')), metric('Path efficiency', fmtNum(metrics.pathEfficiency, 1, '%')), metric('Collision events', metrics.collisionCount ?? 'Unavailable'), metric('Minimum separation', fmtNum(metrics.minSeparation, 2, 'm')), metric('Episode reward', fmtNum(metrics.episodeReward, 2))];
+    $('#analytics-track-summary-heading').textContent = track === 'show' ? 'Drone Show performance' : 'Mission performance';
+    $('#analytics-track-summary').innerHTML = values.join('');
 }
 
 function renderMultiSeriesSvg(title, subtitle, seriesList) {
@@ -1447,7 +1450,7 @@ function renderAnalyticsSection() {
     });
     $('#analytics-track-heading').textContent = track === 'show' ? 'Drone Show saved experiments' : 'Autonomous Mission saved experiments';
 
-    const trackExps = state.experiments.filter(e => e.track === track);
+    const trackExps = state.experiments.filter(e => e.track === track && e.status === 'completed');
     // Auto-select up to 2 completed runs if current selection has none in this track
     const validSelected = [...state.analyticsSelectedIds].filter(id => trackExps.some(e => e.experimentId === id));
     if (validSelected.length === 0) {
@@ -1465,6 +1468,7 @@ function renderAnalyticsSection() {
     listEl.innerHTML = trackExps.map(exp => {
         const checked = state.analyticsSelectedIds.has(exp.experimentId) ? 'checked' : '';
         const m = exp.metrics || {};
+        const configTxt = exp.configuration ? ` · lr ${fmtNum(exp.configuration.learningRate, 4)} · γ ${fmtNum(exp.configuration.gamma, 2)}` : '';
         const metricTxt = track === 'show'
             ? `Acc ${fmtNum(m.formationAccuracy, 1, '%')} · Coll ${m.collisionEvents ?? '—'} · Rew ${fmtNum(m.episodeReward, 1)}`
             : `Succ ${fmtNum(m.missionSuccessRate, 0, '%')} · Eff ${fmtNum(m.pathEfficiency, 1, '%')} · Rew ${fmtNum(m.episodeReward, 1)}`;
@@ -1474,7 +1478,7 @@ function renderAnalyticsSection() {
                     <input type="checkbox" data-analytics-check="${escapeHtml(exp.experimentId)}" ${checked}>
                     <div>
                         <strong>${escapeHtml(exp.name)}</strong>
-                        <span>${escapeHtml(exp.algorithm.toUpperCase())} · ${escapeHtml(exp.status)} · ${escapeHtml(exp.environmentName || exp.environmentId)} · ${escapeHtml(metricTxt)}</span>
+                        <span>${escapeHtml(exp.algorithm.toUpperCase())} · ${escapeHtml(exp.environmentName || exp.environmentId)} · ${escapeHtml(exp.targetName || exp.targetId)} · ${escapeHtml(`${exp.fleetSize ?? 'Unavailable'} drones`)} · ${escapeHtml(metricTxt)}${escapeHtml(configTxt)}</span>
                     </div>
                 </label>
                 <button class="secondary-action" type="button" data-exp-details="${escapeHtml(exp.experimentId)}">Details</button>
@@ -1490,7 +1494,8 @@ async function runAnalyticsComparison() {
     const ids = state.experiments
         .filter(e => e.track === track && state.analyticsSelectedIds.has(e.experimentId))
         .map(e => e.experimentId);
-    if (ids.length < 1) {
+    if (ids.length < 2) {
+        $('#analytics-compatibility-box').textContent = 'Select at least two completed experiments from the same analysis mode to compare them.';
         renderComparisonResult(null);
         return;
     }
@@ -1553,7 +1558,7 @@ async function selectShow(id) {
     }
     if (!id) {
         state.show = null;
-        $('#show-viewport-empty').hidden = false;
+        $('#show-viewport-empty')?.remove();
         renderShowDetails(null);
         renderShowSetup();
         return;
@@ -1600,7 +1605,7 @@ async function selectMission(id) {
         state.mission = null;
         state.missionEnvironment = null;
         state.missionViewport?.loadEnvironment(null, { fitCamera: false });
-        $('#mission-viewport-empty').hidden = false;
+    $('#mission-viewport-empty')?.remove();
         $('#mission-viewport-title').textContent = 'No mission loaded';
         renderMissionSetup();
         return;
@@ -1611,7 +1616,7 @@ async function selectMission(id) {
         $('#mission-environment-select').value = state.mission.environmentId || '';
         state.missionEnvironment = state.mission.environmentId ? await getDroneEnvironment(state.mission.environmentId) : null;
         $('#mission-viewport-title').textContent = state.mission.name || 'Saved mission';
-        $('#mission-viewport-empty').hidden = !state.missionEnvironment;
+    $('#mission-viewport-empty')?.remove();
         setupMissionViewport();
         if (state.missionEnvironment) await state.missionViewport.loadEnvironment(state.missionEnvironment, { fitCamera: true });
         renderMissionSetup();
@@ -1649,7 +1654,7 @@ async function loadData() {
         renderMissionSetup();
     } catch (err) {
         setConnection(false, 'Backend unavailable');
-        $('#overview-operations').innerHTML = `<div class="empty-state">Could not load Drone Lab data: ${escapeHtml(err.message)}</div>`;
+        if ($('#overview-operations')) $('#overview-operations').innerHTML = `<div class="empty-state">Could not load Drone Lab data: ${escapeHtml(err.message)}</div>`;
         $('#show-status').textContent = 'Unavailable';
         $('#mission-status').textContent = 'Unavailable';
         $('#show-status').classList.add('error');
@@ -1850,6 +1855,7 @@ function bindEvents() {
     });
 }
 
+removeViewportOverlays();
 bindEvents();
 renderOverview();
 renderShowSetup();
