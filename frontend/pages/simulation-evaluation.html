@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Deadlock Lab - Simulation &amp; Evaluation</title>
+    <link rel="stylesheet" href="../css/global.css">
+    <link rel="stylesheet" href="../css/drone-lab/simulation-evaluation.css">
+    <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+</head>
+<body class="simulation-evaluation-page">
+<div class="evaluation-shell">
+    <header class="evaluation-header">
+        <a class="evaluation-brand" href="../index.html"><span>Deadlock</span> <strong>Lab</strong></a>
+        <div class="evaluation-heading"><p>DRONE LAB / SIMULATION &amp; EVALUATION</p><h1>Simulation &amp; Evaluation</h1><span>Run, inspect and evaluate coordinated drone operations across drone shows and autonomous missions.</span></div>
+        <div class="evaluation-header-status"><span class="status-dot" id="api-dot"></span><span id="api-label">Checking API</span></div>
+    </header>
+    <main class="evaluation-layout">
+        <aside class="evaluation-sidebar" aria-label="Simulation &amp; Evaluation sections">
+            <div class="evaluation-brand-copy"><span class="eyebrow">DRONE LAB</span><h2>Simulation &amp; Evaluation</h2><p>Inspect real saved operations and measured execution state.</p></div>
+            <nav class="evaluation-tabs" role="tablist" aria-label="Simulation &amp; Evaluation sections">
+                <button class="evaluation-tab is-active" role="tab" aria-selected="true" aria-controls="evaluation-overview" data-section="overview"><span>01</span>Overview</button>
+                <button class="evaluation-tab" role="tab" aria-selected="false" aria-controls="evaluation-show" data-section="show"><span>02</span>Drone Show Simulation</button>
+                <button class="evaluation-tab" role="tab" aria-selected="false" aria-controls="evaluation-mission" data-section="mission"><span>03</span>Mission Simulation</button>
+                <button class="evaluation-tab" role="tab" aria-selected="false" aria-controls="evaluation-analytics" data-section="analytics"><span>04</span>Analytics &amp; Evaluation</button>
+            </nav>
+            <div class="evaluation-sidebar-footer"><span class="status-dot" id="sidebar-dot"></span><span id="sidebar-status">Backend status: checking</span><a href="drone-lab.html">← Back to Drone Lab</a></div>
+        </aside>
+        <section class="evaluation-content" aria-live="polite">
+            <div class="evaluation-page-heading"><div><span class="eyebrow">DRONE LAB / SIMULATION &amp; EVALUATION</span><h2 id="section-title">Overview</h2><p id="section-description">Technical overview of saved drone operations, simulation tracks and available evaluation data.</p></div><div class="evaluation-chips"><span class="evaluation-chip" id="connection-chip">API CHECKING</span><span class="evaluation-chip">REAL DATA ONLY</span></div></div>
+
+            <section id="evaluation-overview" class="evaluation-section is-active" role="tabpanel">
+                <div class="evaluation-hero"><div><span class="eyebrow">TWO SIMULATION TRACKS</span><h3>Coordinate, execute, measure</h3><p>Use saved Drone Show Studio timelines and Mission &amp; Fleet Planner operations as the source of truth for simulation and evaluation.</p></div><div class="track-flow"><span>SHOW</span><b>→</b><span>MISSION</span><b>→</b><span>MEASURE</span></div></div>
+                <div class="track-grid"><button class="track-card overview-track-card" type="button" data-go-section="show"><div class="track-mark show-mark">DS</div><div><span class="eyebrow">COORDINATED DRONE SHOW SIMULATION</span><h3>Formation playback</h3><p>Formation playback and testing of saved Drone Show Studio timelines.</p></div><span class="state-badge" id="show-status">Checking</span></button><button class="track-card overview-track-card" type="button" data-go-section="mission"><div class="track-mark mission-mark">AM</div><div><span class="eyebrow">AUTONOMOUS MISSION SIMULATION</span><h3>Fleet execution</h3><p>Testing saved autonomous missions and inspecting fleet execution.</p></div><span class="state-badge" id="mission-status">Checking</span></button></div>
+                <div class="metric-grid" id="overview-metrics"></div>
+                <section class="evaluation-panel recent-panel"><div class="panel-heading"><div><span class="eyebrow">RECENT ACTIVITY / RESULTS</span><h3>Available operations</h3></div><span class="evaluation-chip" id="recent-activity-count">0 items</span></div><div class="data-list" id="overview-operations"><div class="empty-state">Loading recent activity…</div></div></section>
+            </section>
+
+            <section id="evaluation-show" class="evaluation-section" role="tabpanel" hidden>
+                <div class="section-intro"><span class="eyebrow">DRONE SHOW SIMULATION</span><h3>Simulate a saved show</h3><p>Playback uses the existing Drone Show Studio timeline and transition timing. This workspace does not edit formations.</p></div>
+                <div class="toolbar-panel"><label>Saved show<select id="show-select"><option value="">Loading saved shows…</option></select></label><div class="toolbar-meta" id="show-meta">Select a saved show to inspect its sequence.</div></div>
+                <div class="simulation-layout"><section class="evaluation-panel viewport-panel"><div class="panel-heading"><div><span class="eyebrow">SIMULATION VIEWPORT</span><h3 id="show-viewport-title">No show loaded</h3></div><span class="state-badge" id="show-playback-state">Ready</span></div><div id="show-viewport" class="evaluation-viewport"><div class="viewport-empty" id="show-viewport-empty">Select a saved show to begin playback.</div><div class="viewport-hud"><span>FORMATION <strong id="show-formation">—</strong></span><span>FLEET <strong id="show-fleet">—</strong></span></div></div><div class="progress-line"><div id="show-progress-bar"></div></div><div class="progress-meta"><span id="show-progress-label">0.0s / 0.0s</span><span id="show-progress">0%</span></div><div class="transport-controls"><button class="gold-action" id="show-start" type="button">Start</button><button class="secondary-action" id="show-pause" type="button">Pause</button><button class="secondary-action" id="show-resume" type="button">Resume</button><button class="secondary-action" id="show-reset" type="button">Reset</button></div><p class="inline-feedback" id="show-feedback" role="status"></p></section><section class="evaluation-panel"><div class="panel-heading"><div><span class="eyebrow">SEQUENCE OVERVIEW</span><h3>Formation timeline</h3></div><span class="evaluation-chip" id="show-count">0 formations</span></div><div class="data-list sequence-list" id="show-sequence"><div class="empty-state">No saved show selected.</div></div><div class="metric-grid compact" id="show-metrics"></div></section></div>
+            </section>
+
+            <section id="evaluation-mission" class="evaluation-section" role="tabpanel" hidden>
+                <div class="section-intro"><span class="eyebrow">MISSION SIMULATION</span><h3>Execute a saved autonomous mission</h3><p>Mission controls call the existing Mission &amp; Fleet Planner execution API. Configuration remains in Mission &amp; Fleet Planner.</p></div>
+                <div class="toolbar-panel"><label>Saved mission<select id="mission-select"><option value="">Loading saved missions…</option></select></label><div class="toolbar-meta" id="mission-meta">Select a saved mission to inspect its environment and fleet.</div></div>
+                <div class="simulation-layout mission-layout"><section class="evaluation-panel viewport-panel"><div class="panel-heading"><div><span class="eyebrow">SIMULATION VIEWPORT</span><h3 id="mission-viewport-title">No mission loaded</h3></div><span class="state-badge" id="mission-execution-state">Ready</span></div><div id="mission-viewport" class="evaluation-viewport"><div class="viewport-empty" id="mission-viewport-empty">Select a saved mission to load its environment.</div><div class="viewport-hud"><span>ENVIRONMENT <strong id="mission-environment">—</strong></span><span>STATUS <strong id="mission-live-status">READY</strong></span></div></div><div class="transport-controls"><button class="gold-action" id="mission-start" type="button">Start</button><button class="secondary-action" id="mission-pause" type="button">Pause</button><button class="secondary-action" id="mission-resume" type="button">Resume</button><button class="secondary-action" id="mission-reset" type="button">Reset</button></div><p class="inline-feedback" id="mission-feedback" role="status"></p></section><section class="evaluation-panel"><div class="panel-heading"><div><span class="eyebrow">MISSION TELEMETRY</span><h3>Execution summary</h3></div></div><div class="metric-grid compact" id="mission-metrics"></div><div class="data-list" id="mission-zones"><div class="empty-state">No mission selected.</div></div></section></div>
+            </section>
+
+            <section id="evaluation-analytics" class="evaluation-section" role="tabpanel" hidden>
+                <div class="section-intro"><span class="eyebrow">ANALYTICS &amp; EVALUATION</span><h3>Inspect collected results</h3><p>Metrics below are calculated from the selected saved operation or returned by the mission execution service. Unavailable signals are never presented as measured results.</p></div>
+                <div class="panel-grid two-col"><section class="evaluation-panel"><div class="panel-heading"><div><span class="eyebrow">DRONE SHOW METRICS</span><h3>Playback evaluation</h3></div></div><div class="metric-grid" id="analytics-show-metrics"></div></section><section class="evaluation-panel"><div class="panel-heading"><div><span class="eyebrow">AUTONOMOUS MISSION METRICS</span><h3>Execution evaluation</h3></div></div><div class="metric-grid" id="analytics-mission-metrics"></div></section></div><section class="evaluation-panel comparison-panel"><div class="panel-heading"><div><span class="eyebrow">RUN COMPARISON</span><h3>Compare previous runs</h3></div><span class="evaluation-chip">PERSISTED RESULTS</span></div><p class="empty-state">No cross-run comparison dataset is exposed by the current Drone Lab APIs. Run-specific metrics remain available from the Show Simulation and Mission Simulation sections.</p><div class="unavailable-grid"><span>Formation accuracy <strong>Unavailable</strong></span><span>Minimum separation <strong>Unavailable</strong></span><span>Best-performing run <strong>Unavailable</strong></span></div></section>
+            </section>
+        </section>
+    </main>
+</div>
+<script type="module" src="../js/drone-lab/simulation-evaluation.js"></script>
+</body>
+</html>

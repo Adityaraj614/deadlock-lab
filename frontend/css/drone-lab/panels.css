@@ -13,9 +13,3 @@
 .feature-name { display: block; color: inherit; font-size: 0.84rem; font-weight: 600; line-height: 1.25; }
 .feature-description { display: block; color: var(--drone-dim); font-size: 0.72rem; line-height: 1.4; margin-top: 0.25rem; }
 .feature-item.is-active .feature-description, .feature-item:hover .feature-description { color: var(--drone-muted); }
-.recent-projects { margin-top: auto; padding: 1rem 0.5rem 0; border-top: 1px solid var(--drone-border); }
-.section-heading h2 { color: var(--drone-text); font-size: 0.8rem; font-weight: 600; margin: 0; }
-.muted-label { color: var(--drone-dim); font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.08em; }
-.empty-projects { padding: 1rem 0.25rem 0.15rem; color: var(--drone-dim); font-size: 0.7rem; }
-.empty-projects p { color: var(--drone-muted); font-size: 0.76rem; margin: 0.45rem 0 0.15rem; }
-.empty-icon { display: grid; width: 26px; height: 26px; place-items: center; color: var(--drone-gold); border: 1px dashed rgba(198, 161, 91, 0.5); border-radius: 50%; font-size: 1rem; }

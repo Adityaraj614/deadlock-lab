@@ -78,10 +78,11 @@ function bindInteractions() {
             window.location.href = 'mission-fleet-planner.html';
             return;
         }
+        if (activeFeatureId === 'simulation-evaluation') {
+            window.location.href = 'simulation-evaluation.html';
+            return;
+        }
         showToast(`${getFeature(activeFeatureId).name} workspace is ready for the next milestone.`);
-    });
-    document.querySelector('#create-project-button').addEventListener('click', () => {
-        showToast('Project creation will be added with persistence in a future milestone.');
     });
     document.querySelector('#settings-button').addEventListener('click', () => {
         showToast('Drone Lab settings are reserved for a future milestone.');

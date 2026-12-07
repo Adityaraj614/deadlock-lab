@@ -49,6 +49,18 @@ export class CameraManager {
         this.destination.copy(direction).multiplyScalar(distance);
     }
 
+    fitBox(bounds, padding = 1.05) {
+        if (!bounds?.isBox3 || bounds.isEmpty()) return;
+        const center = bounds.getCenter(new THREE.Vector3());
+        const radius = bounds.getSize(new THREE.Vector3()).length() / 2;
+        const verticalFov = THREE.MathUtils.degToRad(this.camera.fov);
+        const horizontalFov = 2 * Math.atan(Math.tan(verticalFov / 2) * this.camera.aspect);
+        const distance = Math.max(12, radius / Math.sin(Math.min(verticalFov, horizontalFov) / 2) * padding);
+        const direction = new THREE.Vector3(0.68, 0.58, 0.68).normalize();
+        this.targetDestination.copy(center);
+        this.destination.copy(center).addScaledVector(direction, distance);
+    }
+
     boundsDistance(width, depth, padding = 1.15) {
         const radius = Math.hypot(Number(width) || 10, Number(depth) || 10) / 2;
         const verticalFov = THREE.MathUtils.degToRad(this.camera.fov);

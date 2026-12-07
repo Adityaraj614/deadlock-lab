@@ -161,7 +161,7 @@ async function discoverEnvironments({ preserveSelection = true } = {}) {
     if (availableEnvironments.length === 0) {
         document.querySelector('#environment-empty-cta').hidden = false;
         document.querySelector('#environment-meta').hidden = true;
-        document.querySelector('#planner-viewport-empty').hidden = false;
+        setViewportState('#planner-viewport-empty', 'empty', 'Select a saved environment to preview it here.');
         setEnvironmentStatus('No saved environments found in Environment Builder.');
         plannerEnvironment = null;
         await plannerViewport?.loadEnvironment(null);
@@ -223,7 +223,7 @@ async function selectPlannerEnvironment(envId, { keepCoordinates = false } = {})
         mission.environmentId = '';
         mission.environmentMeta = null;
         plannerEnvironment = null;
-        document.querySelector('#planner-viewport-empty').hidden = false;
+        setViewportState('#planner-viewport-empty', 'empty', 'Select a saved environment to preview it here.');
         renderEnvironmentMeta(null);
         await plannerViewport?.loadEnvironment(null);
         refreshPlannerViewportOverlays();
@@ -232,6 +232,7 @@ async function selectPlannerEnvironment(envId, { keepCoordinates = false } = {})
     }
 
     setEnvironmentStatus('Loading environment scene…');
+    setViewportState('#planner-viewport-empty', 'loading', 'Loading environment…');
     let env = availableEnvironments.find(item => item.id === envId) || null;
     try {
         env = await getDroneEnvironment(envId);
@@ -241,6 +242,7 @@ async function selectPlannerEnvironment(envId, { keepCoordinates = false } = {})
 
     if (!env) {
         setEnvironmentStatus(`Failed to load environment '${envId}'.`, 'error');
+        setViewportState('#planner-viewport-empty', 'error', 'Unable to load this environment.');
         return;
     }
 
@@ -276,9 +278,17 @@ async function selectPlannerEnvironment(envId, { keepCoordinates = false } = {})
     }
 
     document.querySelector('#environment-select').value = env.id;
-    document.querySelector('#planner-viewport-empty').hidden = true;
     renderEnvironmentMeta(env);
-    const { failedAssets } = await plannerViewport.loadEnvironment(env, { fitCamera: true });
+    let loadResult;
+    try {
+        loadResult = await plannerViewport.loadEnvironment(env, { fitCamera: true });
+    } catch (error) {
+        setViewportState('#planner-viewport-empty', 'error', 'Unable to render this environment.');
+        setEnvironmentStatus(`Failed to render '${env.name}': ${error.message}`, 'error');
+        return;
+    }
+    setViewportState('#planner-viewport-empty', 'ready');
+    const { failedAssets } = loadResult;
     refreshPlannerViewportOverlays();
 
     if (failedAssets.length > 0) {
@@ -288,6 +298,14 @@ async function selectPlannerEnvironment(envId, { keepCoordinates = false } = {})
     }
     showValidationErrors([]);
     saveDraftLocally();
+}
+
+function setViewportState(selector, state, message = '') {
+    const element = document.querySelector(selector);
+    if (!element) return;
+    if (message) element.textContent = message;
+    element.dataset.state = state;
+    element.hidden = state === 'ready';
 }
 
 function refreshPlannerViewportOverlays() {
@@ -833,14 +851,20 @@ async function renderMissionPage() {
     if (!loadedEnvironment) {
         warnBanner.hidden = false;
         warnBanner.textContent = `Warning: Environment '${loadedMission.environmentId}' is missing or deleted in Environment Builder. Mission execution requires a valid saved environment.`;
-        document.querySelector('#mission-viewport-empty').hidden = false;
-        document.querySelector('#mission-viewport-empty').textContent = 'Associated environment is missing.';
+        setViewportState('#mission-viewport-empty', 'error', 'Associated environment is missing.');
         await missionViewport?.loadEnvironment(null);
     } else {
         warnBanner.hidden = true;
-        document.querySelector('#mission-viewport-empty').hidden = true;
+        setViewportState('#mission-viewport-empty', 'loading', 'Loading mission environment…');
         missionViewport?.resize();
-        await missionViewport?.loadEnvironment(loadedEnvironment, { fitCamera: true });
+        try {
+            await missionViewport?.loadEnvironment(loadedEnvironment, { fitCamera: true });
+            setViewportState('#mission-viewport-empty', 'ready');
+        } catch (error) {
+            setViewportState('#mission-viewport-empty', 'error', 'Unable to render mission environment.');
+            document.querySelector('#mission-warning-banner').hidden = false;
+            document.querySelector('#mission-warning-banner').textContent = error.message;
+        }
     }
 
     updateMissionTelemetryUI();

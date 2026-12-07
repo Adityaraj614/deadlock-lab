@@ -109,6 +109,7 @@ export class MissionViewport {
         this.loadToken = 0;
         this.pickMode = null;
         this.currentEnvironmentId = null;
+        this.currentEnvironment = null;
 
         this.scene = new THREE.Scene();
         this.scene.background = new THREE.Color(0x111820);
@@ -213,6 +214,7 @@ export class MissionViewport {
         if (width <= 0 || height <= 0) return;
         this.rendererHandle.resize();
         this.cameraManager.resize(width / height);
+        if (this.currentEnvironment) this.fitEnvironment(this.currentEnvironment, true);
     }
 
     updateCameraBounds(environment) {
@@ -243,7 +245,11 @@ export class MissionViewport {
     fitEnvironment(environment, instant = true) {
         if (!environment?.ground) return;
         this.updateCameraBounds(environment);
-        this.cameraManager.fitBounds(environment.ground.width, environment.ground.depth, 1.15);
+        const bounds = this.getEnvironmentBounds(environment);
+        this.cameraManager.fitBox(bounds, 1.05);
+        const radius = bounds.getSize(new THREE.Vector3()).length() / 2;
+        const fitDistance = Math.max(12, this.cameraManager.focusDistance(radius) * 0.92);
+        this.controls.maxDistance = THREE.MathUtils.clamp(fitDistance * 1.65, 65, 1400);
         if (instant) {
             this.cameraManager.camera.position.copy(this.cameraManager.destination);
             this.cameraManager.currentTarget.copy(this.cameraManager.targetDestination);
@@ -251,6 +257,22 @@ export class MissionViewport {
             this.controls.target.copy(this.cameraManager.currentTarget);
             this.controls.update();
         }
+    }
+
+    getEnvironmentBounds(environment) {
+        const width = Math.max(10, Number(environment?.ground?.width) || 100);
+        const depth = Math.max(10, Number(environment?.ground?.depth) || 100);
+        const bounds = new THREE.Box3(
+            new THREE.Vector3(-width / 2, 0, -depth / 2),
+            new THREE.Vector3(width / 2, 0, depth / 2),
+        );
+        this.objectsGroup.updateMatrixWorld(true);
+        this.objectsGroup.children.forEach(object => {
+            if (!object.visible) return;
+            const objectBounds = new THREE.Box3().setFromObject(object);
+            if (!objectBounds.isEmpty()) bounds.union(objectBounds);
+        });
+        return bounds;
     }
 
     clearGroup(group) {
@@ -266,6 +288,7 @@ export class MissionViewport {
         this.clearGroup(this.objectsGroup);
         if (!environment) {
             this.currentEnvironmentId = null;
+            this.currentEnvironment = null;
             this.environmentVisuals.setDimensions(100, 100);
             this.environmentVisuals.setGroundType('grid-only');
             this.environmentVisuals.setGridVisible(true);
@@ -274,6 +297,7 @@ export class MissionViewport {
         }
 
         const ground = environment.ground || { width: 100, depth: 100, maxAltitude: 120, type: 'grid-only' };
+        this.currentEnvironment = environment;
         this.environmentVisuals.setDimensions(ground.width, ground.depth);
         this.environmentVisuals.setGroundType(ground.type || 'grid-only');
         this.environmentVisuals.setGridVisible(environment.gridVisible !== false);
@@ -282,9 +306,7 @@ export class MissionViewport {
         const shouldFit = fitCamera && this.currentEnvironmentId !== environment.id;
         this.currentEnvironmentId = environment.id;
         this.updateCameraBounds(environment);
-        if (shouldFit) {
-            this.fitEnvironment(environment, true);
-        }
+        if (shouldFit) this.fitEnvironment(environment, true);
 
         const failedAssets = [];
         const hydrationPromises = [];
@@ -319,6 +341,8 @@ export class MissionViewport {
         if (hydrationPromises.length > 0) {
             await Promise.allSettled(hydrationPromises);
         }
+
+        if (!this.disposed && token === this.loadToken && fitCamera) this.fitEnvironment(environment, true);
 
         if (!this.disposed && token === this.loadToken && failedAssets.length > 0) {
             this.onAssetWarning?.(failedAssets);
