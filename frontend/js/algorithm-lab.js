@@ -793,7 +793,13 @@ async function handleStopTraining() {
         const st = await stopHospitalityRlTraining();
         renderTrainingStatus(st);
         await loadScenariosAndModels();
-        setFeedback('algorithm-training-feedback', `Training ${st.status}. Checkpoint saved safely as '${st.model_id || '—'}'.`);
+        if (st.status === 'running') {
+            setFeedback('algorithm-training-feedback', 'Safe stop requested; the current episode is still finishing. Progress will continue polling until the checkpoint is saved.');
+        } else if (st.status === 'failed') {
+            setFeedback('algorithm-training-feedback', `Training failed while stopping: ${st.error || 'unknown backend error'}.`, true);
+        } else {
+            setFeedback('algorithm-training-feedback', `Training ${st.status}. Checkpoint saved safely as '${st.model_id || '—'}'.`);
+        }
     } catch (error) {
         setFeedback('algorithm-training-feedback', error.message, true);
     }

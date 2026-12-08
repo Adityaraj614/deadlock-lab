@@ -268,6 +268,7 @@ def run_comparative_experiment(
     run_id_prefix: Optional[str] = None,
     include_rl: bool = False,
     rl_model_id: Optional[str] = None,
+    strategies: Optional[List[str]] = None,
 ) -> Dict[str, dict]:
     """Run the same warehouse scenario under coordination strategies.
 
@@ -284,7 +285,16 @@ def run_comparative_experiment(
     rid_prefix = run_id_prefix or "compare_"
     results: Dict[str, dict] = {}
 
-    for strategy in CoordinationStrategy:
+    selected = [strategy.value for strategy in CoordinationStrategy] if strategies is None else strategies
+    valid_classic = {strategy.value for strategy in CoordinationStrategy}
+    invalid = [strategy for strategy in selected if strategy not in valid_classic and strategy != "rl"]
+    if invalid:
+        raise ValueError(f"Invalid experiment strategies: {invalid}")
+
+    for strategy_name in selected:
+        if strategy_name == "rl":
+            continue
+        strategy = CoordinationStrategy(strategy_name)
         run_id = f"{rid_prefix}{strategy.value}"
         result = run_experiment(
             scenario_name=scenario_name,
@@ -294,7 +304,7 @@ def run_comparative_experiment(
         )
         results[strategy.value] = result
 
-    if include_rl:
+    if include_rl and (strategies is None or "rl" in selected):
         results["rl"] = run_experiment(
             scenario_name=scenario_name,
             strategy="rl",
@@ -384,6 +394,7 @@ def add_experiment_routes(app: Any) -> None:
         run_id_prefix: str = Body("compare_", embed=True),
         include_rl: bool = Body(False, embed=True),
         rl_model_id: Optional[str] = Body(None, embed=True),
+        strategies: Optional[List[str]] = Body(None, embed=True),
     ) -> dict:
         """Run a comparative experiment across coordination strategies."""
         try:
@@ -393,6 +404,7 @@ def add_experiment_routes(app: Any) -> None:
                 run_id_prefix=run_id_prefix,
                 include_rl=include_rl,
                 rl_model_id=rl_model_id,
+                strategies=strategies,
             )
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc

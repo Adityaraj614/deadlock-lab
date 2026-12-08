@@ -754,9 +754,11 @@ document.addEventListener('DOMContentLoaded', () => {
         item.addEventListener('click', () => showView(item.dataset.view));
     });
     document.getElementById('run-comparison')?.addEventListener('click', handleRunComparison);
-    document.querySelectorAll('.strategy-chip[data-strategy="rl"]').forEach(card => {
+    document.querySelectorAll('.strategy-chip[data-strategy]').forEach(card => {
         card.addEventListener('click', () => {
+            const cards = [...document.querySelectorAll('.strategy-chip[data-strategy]')];
             const selected = card.getAttribute('aria-pressed') === 'true';
+            if (selected && cards.filter(item => item.getAttribute('aria-pressed') === 'true').length === 1) return;
             card.setAttribute('aria-pressed', String(!selected));
             card.classList.toggle('is-selected', !selected);
         });
@@ -926,14 +928,17 @@ async function handleRunComparison() {
     if (experimentRunning) return;
     const scenario = document.getElementById('experiment-scenario')?.value;
     if (!scenario) return;
-    const includeRl = document.getElementById('experiment-include-rl')?.getAttribute('aria-pressed') === 'true';
-    experimentStrategies = includeRl ? [...baseExperimentStrategies, 'rl'] : [...baseExperimentStrategies];
+    experimentStrategies = [...document.querySelectorAll('.strategy-chip[data-strategy]')]
+        .filter(card => card.getAttribute('aria-pressed') === 'true')
+        .map(card => card.dataset.strategy);
+    if (!experimentStrategies.length) return;
+    const includeRl = experimentStrategies.includes('rl');
 
     experimentRunning = true;
     setExperimentBusy(true);
     setExperimentProgress(`Running ${experimentStrategies.map(s => s.toUpperCase()).join(', ')} independently…`, true);
     try {
-        const results = await runExperimentComparison(scenario, 100, includeRl, selectedRlModelId());
+        const results = await runExperimentComparison(scenario, 100, includeRl, selectedRlModelId(), experimentStrategies);
         renderExperimentResults(results, scenario);
         setExperimentProgress('Comparison complete. Results loaded from the backend.', false);
         await loadExperimentHistory();

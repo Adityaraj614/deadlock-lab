@@ -441,9 +441,10 @@ export function compareDroneLabExperiments(track, experimentIds) {
 }
 
 /** Run all coordination strategies against one scenario. */
-export function runExperimentComparison(scenarioName, maxSteps = 100, includeRl = false, rlModelId = null) {
+export function runExperimentComparison(scenarioName, maxSteps = 100, includeRl = false, rlModelId = null, strategies = null) {
     const payload = { scenario_name: scenarioName, max_steps: maxSteps, include_rl: includeRl };
     if (rlModelId) payload.rl_model_id = rlModelId;
+    if (Array.isArray(strategies)) payload.strategies = strategies;
     return apiFetch('/api/experiment/compare', {
         method: 'POST',
         body: JSON.stringify(payload),

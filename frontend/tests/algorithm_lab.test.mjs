@@ -91,3 +91,9 @@ test('Live Learning integrates real session controls and dynamic Hospitality gri
         assert.match(styles, new RegExp(`\\.live-cell\\.${objectClass}`));
     }
 });
+
+test('Stop Safely does not claim a checkpoint was saved while the backend is still stopping', () => {
+    assert.match(script, /if \(st\.status === 'running'\)/);
+    assert.match(script, /Safe stop requested; the current episode is still finishing/);
+    assert.match(script, /st\.status === 'failed'/);
+});

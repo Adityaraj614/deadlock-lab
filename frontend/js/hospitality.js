@@ -872,7 +872,7 @@ function setExperimentMonitor(status, details = {}) {
 }
 
 function formatExperimentValue(value, digits = 2) { return value === null || value === undefined || Number.isNaN(Number(value)) ? '—' : Number(value).toLocaleString(undefined, { maximumFractionDigits: digits }); }
-function resultMetricDefinitions() { return [['completion_rate', 'Completion rate', 'max', '%'], ['makespan', 'Makespan', 'min', ''], ['avg_request_wait', 'Avg request wait', 'min', ''], ['throughput', 'Throughput', 'max', ''], ['deadlocks_detected', 'Deadlocks', 'min', ''], ['fairness', 'Fairness', 'max', ''], ['total_path_length', 'Avg path length', 'min', ''], ['total_steps', 'Avg steps', 'min', '']]; }
+function resultMetricDefinitions() { return [['completion_rate', 'Completion rate', 'max', '%'], ['makespan', 'Average Steps', 'min', ''], ['avg_request_wait', 'Avg request wait', 'min', ''], ['throughput', 'Throughput', 'max', ''], ['deadlocks_detected', 'Deadlocks', 'min', ''], ['fairness', 'Fairness', 'max', ''], ['total_path_length', 'Avg path length', 'min', '']]; }
 function bestStrategiesForMetric(aggregates, strategies, key, direction) {
     const valid = strategies.filter(strategy => aggregates[strategy]?.failed_runs === 0 && aggregates[strategy]?.[`avg_${key}`] != null && Number.isFinite(Number(aggregates[strategy][`avg_${key}`])));
     if (!valid.length) return [];
