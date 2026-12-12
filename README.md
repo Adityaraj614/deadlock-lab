@@ -647,10 +647,10 @@ https://github.com/Adityaraj614/deadlock-lab
 ## Project Team
 
 **Kumar Aditya Raj**  
-**Kartik Chauhan**
+
 
 B.Tech – Computer Science and Engineering  
-Bennett University
+
 
 ---
 
